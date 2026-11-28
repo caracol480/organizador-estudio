@@ -203,6 +203,20 @@
   }
   .hidden { display: none; }
 
+  /* Pantalla de bloqueo con contraseña */
+  #lock-screen {
+    position: fixed; inset: 0; z-index: 9999;
+    background: var(--bg);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .lock-box {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 24px; width: 100%; max-width: 340px;
+    display: flex; flex-direction: column; gap: 12px; text-align: center;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+  }
+
   /* ===== ADAPTACIÓN MÓVIL ===== */
   @media (max-width: 780px) {
     body { padding: 10px; overflow-x: hidden; }
@@ -258,6 +272,16 @@
 <script id="embedded-data">window.__EMBEDDED_DATA__ = null;</script>
 </head>
 <body>
+
+<div id="lock-screen">
+  <div class="lock-box">
+    <h2>🔒 Acceso privado</h2>
+    <div class="subtitle">Introduce tu contraseña para entrar</div>
+    <input type="password" id="lock-input" placeholder="Contraseña..." onkeydown="if(event.key==='Enter') comprobarClave()">
+    <button class="primary" onclick="comprobarClave()">Entrar</button>
+    <div id="lock-error" style="color:var(--danger); font-size:0.82rem; display:none;">Contraseña incorrecta</div>
+  </div>
+</div>
 
 <div id="error-banner" class="warning-box hidden"></div>
 
@@ -477,8 +501,8 @@ window.onerror = function(msg, url, line) {
 };
 
 // URL de tu Firebase Realtime Database (nodo protegido por tus Reglas)
-const FIREBASE_URL = "https://organizador-de-estudio-75482-default-rtdb.europe-west1.firebasedatabase.app/plan_personal_75482.json";
-
+const FIREBASE_BASE = "https://organizador-de-estudio-75482-default-rtdb.europe-west1.firebasedatabase.app/";
+let FIREBASE_URL = "";
 const STORAGE_CONFIG = "organizador_estudio_config_v3";
 const STORAGE_DONE = "organizador_estudio_done_v3";
 
@@ -552,7 +576,6 @@ async function sincronizarDesdeNube(manual) {
     const data = await res.json();
 
     if (data && data.config) {
-      // Si hay datos nuevos en la nube (o se pulsó manual), los aplicamos
       if (manual || !ultimaSyncRemota || (data.updatedAt && data.updatedAt > ultimaSyncRemota)) {
         config = normalizarConfig(data.config);
         completed = data.completed || {};
@@ -567,7 +590,6 @@ async function sincronizarDesdeNube(manual) {
       }
       setSyncUI("ok", "☁️ Sincronizado");
     } else {
-      // La nube está vacía (primera vez): si ya hay datos locales, los subimos
       if (config.asignaturas.length > 0 || config.bloques_untis.length > 0 || config.notas_postit.length > 0) {
         await subirANube();
       } else {
@@ -580,9 +602,8 @@ async function sincronizarDesdeNube(manual) {
   }
 }
 
-// Al volver a la pestaña (p. ej. al abrir el móvil), trae los últimos cambios automáticamente
 document.addEventListener("visibilitychange", function() {
-  if (document.visibilityState === "visible" && !syncTimer) {
+  if (document.visibilityState === "visible" && !syncTimer && document.getElementById("lock-screen").style.display === "none") {
     sincronizarDesdeNube(false);
   }
 });
@@ -1866,7 +1887,43 @@ actualizarStatsSidebar();
 if (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.abrirEnPlan) {
   cambiarTab("cal");
 }
-sincronizarDesdeNube(false);
+
+// ==========================================
+// BLOQUEO REAL CONTRA FIREBASE (SIN CLAVE EN GITHUB)
+// ==========================================
+
+const STORAGE_AUTH = "organizador_estudio_clave_v2";
+
+async function probarYDesbloquear(clave) {
+  const err = document.getElementById("lock-error");
+  if (!clave) return;
+  const urlPrueba = FIREBASE_BASE + encodeURIComponent(clave) + ".json";
+  try {
+    const res = await fetch(urlPrueba + "?t=" + Date.now());
+    if (!res.ok) throw new Error("Denegado");
+    // Si Firebase responde 200 OK, la contraseña coincide con tus Reglas
+    FIREBASE_URL = urlPrueba;
+    localStorage.setItem(STORAGE_AUTH, clave);
+    err.style.display = "none";
+    document.getElementById("lock-screen").style.display = "none";
+    sincronizarDesdeNube(false);
+  } catch (e) {
+    err.style.display = "block";
+    localStorage.removeItem(STORAGE_AUTH);
+  }
+}
+
+function comprobarClave() {
+  const input = document.getElementById("lock-input");
+  probarYDesbloquear(input.value.trim());
+}
+
+const claveGuardada = localStorage.getItem(STORAGE_AUTH);
+if (claveGuardada) {
+  probarYDesbloquear(claveGuardada);
+} else {
+  document.getElementById("lock-input").focus();
+}
 </script>
 </body>
 </html>
