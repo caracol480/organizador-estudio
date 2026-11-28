@@ -1,0 +1,1872 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Organizador de Estudio Pro</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --card-2: #162033; --hover: #28354d;
+    --text: #f1f5f9; --muted: #94a3b8; --border: #334155;
+    --accent: #38bdf8; --danger: #f87171; --success: #34d399; --warn: #fbbf24;
+    --untis: #a78bfa; --lunch: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+    padding: 16px 18px; width: 100%;
+  }
+  header {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 12px; padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  h1 { font-size: 1.45rem; }
+  h2 { font-size: 1.12rem; margin-bottom: 10px; }
+  h3 { font-size: 1rem; }
+  .subtitle { color: var(--muted); font-size: 0.84rem; }
+  .nav-tabs, .btn-group { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .nav-tabs { margin-bottom: 16px; }
+
+  /* Izquierda: 265px | Centro: todo el horario | Derecha (Notas): 530px */
+  .app-layout {
+    display: grid;
+    grid-template-columns: 265px minmax(460px, 1fr) 530px;
+    gap: 18px;
+    align-items: start;
+    width: 100%;
+  }
+  @media (max-width: 1280px) {
+    .app-layout { grid-template-columns: 250px 1fr; }
+    .notes-board { grid-column: 1 / -1; }
+  }
+
+  button {
+    background: var(--card); color: var(--text); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 8px; cursor: pointer; font-size: 0.86rem;
+  }
+  button:hover { background: var(--hover); }
+  button.primary { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+  button.success { background: var(--success); color: #064e3b; border-color: var(--success); font-weight: 600; }
+  button.untis-btn { background: rgba(167,139,250,0.16); color: #ddd6fe; border-color: rgba(167,139,250,0.45); font-weight: 600; }
+  button.warn { background: rgba(251,191,36,0.16); color: #fde68a; border-color: rgba(251,191,36,0.45); }
+  button.danger { background: rgba(248,113,113,0.15); color: #fca5a5; border-color: rgba(248,113,113,0.4); }
+  button.sync-ok { background: rgba(52,211,153,0.14); color: #6ee7b7; border-color: rgba(52,211,153,0.4); }
+  button.sync-busy { background: rgba(56,189,248,0.14); color: #bae6fd; border-color: rgba(56,189,248,0.4); }
+  button.sync-err { background: rgba(248,113,113,0.16); color: #fca5a5; border-color: rgba(248,113,113,0.45); }
+  button.sm { padding: 4px 9px; font-size: 0.79rem; }
+
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+  .subcard { background: var(--card-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 12px; }
+  .grid { display: grid; gap: 10px; }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); }
+  .grid-7 { grid-template-columns: repeat(auto-fit, minmax(80px, 1fr)); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; color: var(--muted); }
+  label.inline-check { flex-direction: row; align-items: center; gap: 8px; color: var(--text); font-size: 0.85rem; cursor: pointer; }
+  label.inline-check input { width: 16px; height: 16px; }
+  input, select, textarea {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 7px 9px; font-size: 0.88rem; width: 100%; font-family: inherit;
+  }
+  input[type="color"] { height: 36px; padding: 3px; cursor: pointer; }
+  textarea { resize: vertical; min-height: 70px; }
+  .row-between { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+  .subject-editor { border-left: 5px solid var(--accent); }
+
+  .inline-item {
+    display: grid; grid-template-columns: 125px 1fr 75px 130px 90px auto;
+    gap: 6px; align-items: center; margin-top: 8px;
+  }
+  .fixed-item {
+    display: grid; grid-template-columns: 1fr 95px 95px 135px auto;
+    gap: 6px; align-items: center; margin-top: 8px;
+  }
+  .exc-item {
+    display: grid; grid-template-columns: 140px 80px 1fr auto;
+    gap: 6px; align-items: center; margin-top: 8px;
+  }
+  .override-item {
+    display: grid; grid-template-columns: 110px 110px auto;
+    gap: 8px; align-items: center; margin-top: 8px; max-width: 340px;
+  }
+  @media (max-width: 820px) {
+    .inline-item, .fixed-item, .exc-item { grid-template-columns: 1fr 1fr; }
+  }
+
+  /* Lateral izquierdo (Pomodoro + Stats) */
+  .left-sidebar {
+    position: sticky; top: 14px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .pomo-card {
+    background: #0b1222; border: 1px solid var(--accent); border-radius: 12px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .pomo-time {
+    font-size: 2.1rem; font-weight: 800; font-variant-numeric: tabular-nums;
+    color: var(--accent); line-height: 1.1;
+  }
+  .pomo-time.break-mode { color: var(--success); }
+  .pomo-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px;
+  }
+  .stat-value { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
+  .progress-bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 8px; }
+  .progress-fill { height: 100%; background: var(--success); width: 0%; transition: width 0.25s ease; }
+
+  .warning-box {
+    background: rgba(248,113,113,0.12); border: 1px solid var(--danger); color: #fecaca;
+    padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem;
+  }
+  .info-box {
+    background: rgba(56,189,248,0.12); border: 1px solid var(--accent); color: #bae6fd;
+    padding: 11px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem;
+  }
+
+  .task-wrap {
+    margin-top: 8px; border-radius: 8px; background: rgba(15,23,42,0.55);
+    border-left: 4px solid var(--accent); padding: 9px 11px;
+  }
+  .task-wrap.fixed-block {
+    background: rgba(51,65,85,0.28); border-left-color: #64748b; color: var(--muted);
+  }
+  .task-wrap.lunch-block {
+    background: rgba(245,158,11,0.1); border-left-color: var(--lunch); color: #fde68a;
+  }
+  .task-wrap.untis-block {
+    background: rgba(167,139,250,0.1); border-left-color: var(--untis); color: #e2e8f0;
+  }
+  .task-wrap.untis-skipped {
+    background: rgba(51,65,85,0.22); border-left-color: #64748b; opacity: 0.78;
+  }
+  .task-wrap.untis-skipped .untis-name {
+    text-decoration: line-through; color: var(--muted);
+  }
+  .task-row {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .task-wrap.done .task-title { opacity: 0.5; text-decoration: line-through; }
+  .task-left { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 190px; flex-wrap: wrap; }
+  .task-left input[type="checkbox"] { width: 17px; height: 17px; cursor: pointer; flex-shrink: 0; }
+  .time-pill {
+    font-size: 0.76rem; font-weight: 600; color: var(--accent);
+    background: rgba(56,189,248,0.12); padding: 2px 6px; border-radius: 6px; white-space: nowrap;
+  }
+  .time-pill.untis-pill { color: #ddd6fe; background: rgba(167,139,250,0.2); }
+  .time-pill.lunch-pill { color: #fde68a; background: rgba(245,158,11,0.18); }
+  .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.81rem; color: var(--muted); }
+  .badge { font-size: 0.73rem; padding: 2px 7px; border-radius: 999px; background: #334155; color: #e2e8f0; }
+  .badge-danger { background: rgba(248,113,113,0.2); color: #fca5a5; }
+  .badge-warn { background: rgba(251,191,36,0.2); color: #fde68a; }
+  .badge-ok { background: rgba(52,211,153,0.18); color: #6ee7b7; }
+  .badge-untis { background: rgba(167,139,250,0.2); color: #ddd6fe; }
+  .untis-sel {
+    width: auto; padding: 3px 7px; font-size: 0.76rem; border-radius: 6px; background: var(--bg); color: var(--text);
+  }
+
+  /* Tablero derecho de Post-its arrastrables */
+  .notes-board {
+    position: sticky; top: 14px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; min-height: calc(100vh - 110px);
+    display: flex; flex-direction: column;
+  }
+  .note-form {
+    background: var(--card-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px; margin: 12px 0; display: flex; flex-direction: column; gap: 10px;
+  }
+  .postits-canvas {
+    position: relative; flex: 1; width: 100%; min-height: 620px; margin-top: 12px;
+    border-radius: 10px; border: 1px dashed var(--border);
+    background-color: rgba(15, 23, 42, 0.45);
+    background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
+    background-size: 20px 20px; overflow: auto;
+  }
+  .postit {
+    position: absolute; width: 225px; background: #fef08a; color: #1e293b;
+    border-radius: 4px 12px 12px 12px; padding: 11px 12px; border-top: 6px solid #eab308;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38); cursor: grab; user-select: none; touch-action: none;
+  }
+  .postit:active { cursor: grabbing; box-shadow: 0 12px 24px rgba(0, 0, 0, 0.55); }
+  .postit-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 6px; margin-bottom: 6px; }
+  .postit-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+  .postit-asig { font-size: 0.7rem; font-weight: 700; color: #fff; padding: 2px 6px; border-radius: 999px; }
+  .postit-dest { font-size: 0.7rem; font-weight: 600; background: rgba(15,23,42,0.12); color: #1e293b; padding: 2px 6px; border-radius: 999px; }
+  .postit-del { background: transparent; border: none; color: #475569; font-weight: 700; padding: 0 4px; font-size: 0.9rem; cursor: pointer; }
+  .postit-del:hover { color: #dc2626; background: transparent; }
+  .postit-body { font-size: 0.86rem; white-space: pre-wrap; word-break: break-word; line-height: 1.4; }
+  .empty-canvas-msg {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    text-align: center; padding: 24px; color: var(--muted); font-size: 0.88rem; pointer-events: none;
+  }
+  .hidden { display: none; }
+
+  /* ===== ADAPTACIÓN MÓVIL ===== */
+  @media (max-width: 780px) {
+    body { padding: 10px; overflow-x: hidden; }
+    header { gap: 8px; padding-bottom: 10px; margin-bottom: 12px; }
+    h1 { font-size: 1.2rem; }
+    header .subtitle { display: none; }
+    header .btn-group { width: 100%; }
+    header .btn-group button { flex: 1 1 auto; padding: 6px 8px; font-size: 0.78rem; }
+
+    .app-layout { grid-template-columns: 1fr; gap: 12px; }
+
+    .left-sidebar {
+      position: static;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .pomo-card { grid-column: 1 / -1; padding: 10px 12px; gap: 8px; }
+    .pomo-time { font-size: 1.65rem; }
+    .stat-card { padding: 9px 10px; }
+    .stat-card .subtitle { font-size: 0.72rem; }
+    .stat-value { font-size: 1rem; }
+
+    .nav-tabs { gap: 6px; margin-bottom: 12px; }
+    .nav-tabs button { flex: 1; padding: 7px 6px; font-size: 0.8rem; text-align: center; }
+
+    .card { padding: 12px; margin-bottom: 10px; }
+    .task-wrap { padding: 8px 9px; }
+    .task-left { min-width: 0; width: 100%; gap: 6px; font-size: 0.86rem; }
+    .task-meta { width: 100%; justify-content: space-between; margin-top: 4px; }
+    .untis-sel { max-width: 100%; }
+
+    .inline-item, .fixed-item, .exc-item { grid-template-columns: 1fr; }
+
+    .notes-board { position: static; min-height: auto; padding: 12px; }
+    .postits-canvas {
+      min-height: 120px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px;
+      overflow: visible;
+    }
+    .postit {
+      position: static !important;
+      width: 100% !important;
+      cursor: default;
+      touch-action: auto;
+    }
+    .empty-canvas-msg { position: static; padding: 16px 8px; }
+  }
+</style>
+<script id="embedded-data">window.__EMBEDDED_DATA__ = null;</script>
+</head>
+<body>
+
+<div id="error-banner" class="warning-box hidden"></div>
+
+<header>
+  <div>
+    <h1>📚 Organizador de Estudio Pro</h1>
+    <div class="subtitle">Sincronizado en la nube entre PC y móvil · Untis, comida/siesta, Pomodoro y notas.</div>
+  </div>
+  <div class="btn-group">
+    <button id="sync-btn" class="sync-busy" onclick="sincronizarDesdeNube(true)" title="Pulsa para traer los últimos cambios de la nube">☁️ Conectando...</button>
+    <button class="untis-btn" onclick="document.getElementById('import-untis').click()">📅 Cargar Untis</button>
+    <input type="file" id="import-untis" accept=".json" class="hidden" onchange="importarUntis(event)">
+    <button onclick="exportarJSON()">Guardar JSON</button>
+    <button onclick="document.getElementById('import-json').click()">Cargar JSON</button>
+    <input type="file" id="import-json" accept=".json" class="hidden" onchange="importarJSON(event)">
+    <button class="success" onclick="descargarHTML()">⬇ Descargar HTML</button>
+    <button class="danger" onclick="resetTodo()" title="Borrar configuración">Limpiar</button>
+  </div>
+</header>
+
+<div class="app-layout">
+  <!-- ==================== COLUMNA IZQUIERDA (POMODORO + DASHBOARDS) ==================== -->
+  <aside class="left-sidebar">
+    <div class="pomo-card">
+      <div class="row-between">
+        <span style="font-size:0.8rem; color:var(--muted); font-weight:600;">⏱️ POMODORO</span>
+        <span class="badge" id="pomo-phase">Estudio</span>
+      </div>
+      <div class="pomo-time" id="pomo-display">50:00</div>
+      <div class="pomo-inputs">
+        <label>Estudio (min)
+          <input type="number" id="pomo-study-min" min="5" max="120" value="50" onchange="pomoActualizarConfig()">
+        </label>
+        <label>Descanso (min)
+          <input type="number" id="pomo-break-min" min="1" max="45" value="10" onchange="pomoActualizarConfig()">
+        </label>
+      </div>
+      <div class="btn-group">
+        <button class="primary sm" style="flex:1;" id="pomo-toggle-btn" onclick="pomoToggle()">▶ Iniciar</button>
+        <button class="sm" title="Reiniciar" onclick="pomoReset()">↺</button>
+        <button class="sm" title="Cambiar fase" onclick="pomoCambiarFase()">⏭</button>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="subtitle">Progreso Total</div>
+      <div class="stat-value" id="stat-progreso">0.0 / 0 h</div>
+      <div class="progress-bar"><div class="progress-fill" id="stat-bar"></div></div>
+    </div>
+
+    <div class="stat-card">
+      <div class="subtitle">Días de estudio</div>
+      <div class="stat-value" id="stat-dias">0 días</div>
+    </div>
+
+    <div class="stat-card">
+      <div class="subtitle">Temas y tareas</div>
+      <div class="stat-value" id="stat-items">0</div>
+    </div>
+  </aside>
+
+  <!-- ==================== COLUMNA CENTRAL (HORARIO Y CONFIGURACIÓN) ==================== -->
+  <main class="center-col">
+    <div class="nav-tabs">
+      <button id="tab-form" class="primary" onclick="cambiarTab('form')">⚙️ 1. Configurar</button>
+      <button id="tab-cal" onclick="cambiarTab('cal')">📅 2. Plan Diario</button>
+      <button id="tab-asig" onclick="cambiarTab('asig')">📖 3. Por Asignatura</button>
+    </div>
+
+    <!-- VISTA 1: FORMULARIO -->
+    <section id="view-form">
+      <div class="card">
+        <h2>Ajustes generales y horario diario</h2>
+        <div class="grid grid-4" style="margin-bottom: 12px;">
+          <label>
+            Fecha de inicio
+            <input type="date" id="fecha_inicio" onchange="actualizarGeneral()">
+          </label>
+          <label>
+            Horas máx./bloque
+            <input type="number" id="max_horas_bloque" min="0.5" max="8" step="0.5" onchange="actualizarGeneral()">
+          </label>
+          <label>
+            Modo de reparto
+            <select id="modo_reparto" onchange="actualizarGeneral()">
+              <option value="intercalado">Intercalado (respetando fechas)</option>
+              <option value="estricto">Por fecha límite (una tras otra)</option>
+            </select>
+          </label>
+          <label>
+            Hora inicio día
+            <input type="time" id="hora_inicio_dia" onchange="actualizarGeneral()">
+          </label>
+          <label>
+            Hora fin día
+            <input type="time" id="hora_fin_dia" onchange="actualizarGeneral()">
+          </label>
+          <label>
+            Descanso bloques (min)
+            <input type="number" id="descanso_min" min="0" max="60" step="5" onchange="actualizarGeneral()">
+          </label>
+          <label>
+            Comida sin clase
+            <input type="time" id="hora_comida_libre" onchange="actualizarGeneral()">
+          </label>
+        </div>
+
+        <div style="margin-bottom: 12px;">
+          <label class="inline-check">
+            <input type="checkbox" id="comida_auto" onchange="actualizarGeneral()">
+            <span>🍽️ Comida automática (2h tras la última clase activa + 30m de siesta; o a la hora elegida si no hay clase)</span>
+          </label>
+        </div>
+
+        <div style="font-size:0.83rem; color:var(--muted); margin-bottom:6px;">Horas de estudio disponibles cada día de la semana:</div>
+        <div class="grid grid-7" id="horas-semana-container"></div>
+
+        <div class="subcard">
+          <div class="row-between">
+            <div>
+              <span style="font-size:0.86rem; color:#ddd6fe; font-weight:600;">🏫 Horario de clases (WebUntis)</span>
+              <div id="untis-status" class="subtitle" style="margin-top:2px;">Ningún archivo horario_untis.json cargado.</div>
+            </div>
+            <div class="btn-group">
+              <button class="sm untis-btn" onclick="document.getElementById('import-untis').click()">Cargar Untis</button>
+              <button class="sm danger" id="btn-borrar-untis" onclick="borrarUntis()">Quitar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <div class="row-between">
+            <span style="font-size:0.85rem; color:var(--muted);">📌 Otros bloques fijos recurrentes (deporte, trabajo...)</span>
+            <button class="sm primary" onclick="anadirBloqueFijo()">+ Añadir</button>
+          </div>
+          <div id="bloques-fijos-container"></div>
+        </div>
+
+        <div class="subcard">
+          <div class="row-between">
+            <span style="font-size:0.85rem; color:var(--muted);">📆 Excepciones por fecha (festivos con 0 h, exámenes...)</span>
+            <button class="sm primary" onclick="anadirExcepcion()">+ Añadir</button>
+          </div>
+          <div id="excepciones-container"></div>
+        </div>
+      </div>
+
+      <div class="row-between" style="margin-bottom: 10px;">
+        <h2>Asignaturas</h2>
+        <div class="btn-group">
+          <button class="primary" onclick="anadirAsignatura()">+ Añadir asignatura</button>
+          <button class="success" onclick="generarYVer()">Generar y ver plan →</button>
+        </div>
+      </div>
+      <div id="asignaturas-form-container"></div>
+    </section>
+
+    <!-- VISTA 2: PLAN DIARIO -->
+    <section id="view-cal" class="hidden">
+      <div id="replan-banner"></div>
+      <div id="warnings-container"></div>
+      <div class="row-between" style="margin-bottom: 12px;">
+        <div class="btn-group" id="filters-cal"></div>
+        <div class="btn-group">
+          <button class="warn sm" onclick="replanificarAtrasos()">🔄 Replanificar atrasos</button>
+          <button class="danger sm" onclick="resetProgreso()">Reiniciar progreso</button>
+        </div>
+      </div>
+      <div id="calendario-container"></div>
+    </section>
+
+    <!-- VISTA 3: POR ASIGNATURA -->
+    <section id="view-asig" class="hidden">
+      <div class="btn-group" id="filters-asig" style="margin-bottom: 12px;"></div>
+      <div id="asignaturas-view-container"></div>
+    </section>
+  </main>
+
+  <!-- ==================== COLUMNA DERECHA (TABLERO LIBRE DE POST-ITS) ==================== -->
+  <aside class="notes-board">
+    <div class="row-between">
+      <div>
+        <h2 style="margin:0;">📌 Tablero de Notas</h2>
+        <div class="subtitle">Arrastra los post-its para organizarlos como quieras.</div>
+      </div>
+      <button class="sm primary" onclick="toggleFormNota()">+ Añadir nota</button>
+    </div>
+
+    <div id="nota-form-box" class="note-form hidden">
+      <label>
+        ¿Para qué asignatura?
+        <select id="nota-asig" onchange="actualizarDestinosNota()"></select>
+      </label>
+      <label>
+        ¿Para qué examen, seminario o práctica?
+        <select id="nota-destino"></select>
+      </label>
+      <label>
+        Texto de la nota
+        <textarea id="nota-texto" placeholder="Escribe aquí tu recordatorio, duda o detalle..."></textarea>
+      </label>
+      <div class="btn-group" style="justify-content: flex-end;">
+        <button class="sm" onclick="toggleFormNota(false)">Cancelar</button>
+        <button class="sm success" onclick="guardarNuevaNota()">Guardar post-it</button>
+      </div>
+    </div>
+
+    <div id="postits-canvas" class="postits-canvas"></div>
+  </aside>
+</div>
+
+<script>
+window.onerror = function(msg, url, line) {
+  var b = document.getElementById("error-banner");
+  b.textContent = "Error (línea " + line + "): " + msg;
+  b.classList.remove("hidden");
+};
+
+// URL de tu Firebase Realtime Database (nodo protegido por tus Reglas)
+const FIREBASE_URL = "https://organizador-de-estudio-75482-default-rtdb.europe-west1.firebasedatabase.app/plan_personal_75482.json";
+
+const STORAGE_CONFIG = "organizador_estudio_config_v3";
+const STORAGE_DONE = "organizador_estudio_done_v3";
+
+const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+const TIPOS_TAREA = ["Seminario", "Ejercicios", "Examen Prácticas", "Trabajo / Informe", "Repaso", "Otro"];
+const COLORES_DEFECTO = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#a855f7", "#ec4899", "#14b8a6"];
+const PRIORIDAD_PESO = { alta: 0, media: 1, baja: 2 };
+
+let config = cargarConfigInicial();
+let completed = (function() {
+  try {
+    const saved = localStorage.getItem(STORAGE_DONE);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  if (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.completed) {
+    return window.__EMBEDDED_DATA__.completed;
+  }
+  return {};
+})();
+let filtroActual = "Todos";
+let tabActual = "form";
+let planActual = null;
+let topZIndex = 10;
+let syncTimer = null;
+let ultimaSyncRemota = 0;
+
+// ==========================================
+// SINCRONIZACIÓN AUTOMÁTICA CON FIREBASE
+// ==========================================
+
+function setSyncUI(estado, texto) {
+  const btn = document.getElementById("sync-btn");
+  if (!btn) return;
+  btn.classList.remove("sync-ok", "sync-busy", "sync-err");
+  btn.classList.add(estado === "ok" ? "sync-ok" : (estado === "err" ? "sync-err" : "sync-busy"));
+  btn.textContent = texto;
+}
+
+function programarSubidaNube() {
+  setSyncUI("busy", "☁️ Guardando...");
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(subirANube, 550);
+}
+
+async function subirANube() {
+  try {
+    const payload = {
+      updatedAt: Date.now(),
+      config: config,
+      completed: completed
+    };
+    const res = await fetch(FIREBASE_URL, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    ultimaSyncRemota = payload.updatedAt;
+    setSyncUI("ok", "☁️ Sincronizado");
+  } catch (err) {
+    setSyncUI("err", "⚠️ Sin sincronizar");
+    console.warn("Error subiendo a Firebase:", err);
+  }
+}
+
+async function sincronizarDesdeNube(manual) {
+  setSyncUI("busy", "☁️ Sincronizando...");
+  try {
+    const res = await fetch(FIREBASE_URL + "?t=" + Date.now());
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const data = await res.json();
+
+    if (data && data.config) {
+      // Si hay datos nuevos en la nube (o se pulsó manual), los aplicamos
+      if (manual || !ultimaSyncRemota || (data.updatedAt && data.updatedAt > ultimaSyncRemota)) {
+        config = normalizarConfig(data.config);
+        completed = data.completed || {};
+        ultimaSyncRemota = data.updatedAt || Date.now();
+        localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+        localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+        renderFormulario();
+        renderPostits();
+        planActual = generarPlan(config);
+        if (tabActual === "cal" || tabActual === "asig") renderPlan();
+        else actualizarStatsSidebar();
+      }
+      setSyncUI("ok", "☁️ Sincronizado");
+    } else {
+      // La nube está vacía (primera vez): si ya hay datos locales, los subimos
+      if (config.asignaturas.length > 0 || config.bloques_untis.length > 0 || config.notas_postit.length > 0) {
+        await subirANube();
+      } else {
+        setSyncUI("ok", "☁️ Listo");
+      }
+    }
+  } catch (err) {
+    setSyncUI("err", "⚠️ Revisa reglas Firebase");
+    console.warn("Error leyendo de Firebase:", err);
+  }
+}
+
+// Al volver a la pestaña (p. ej. al abrir el móvil), trae los últimos cambios automáticamente
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState === "visible" && !syncTimer) {
+    sincronizarDesdeNube(false);
+  }
+});
+
+// ==========================================
+// UTILIDADES Y CONFIGURACIÓN
+// ==========================================
+
+function hoyISO() {
+  const d = new Date();
+  const offset = d.getTimezoneOffset();
+  return new Date(d.getTime() - offset * 60000).toISOString().split("T")[0];
+}
+function sumarDiasISO(dias) {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  const offset = d.getTimezoneOffset();
+  return new Date(d.getTime() - offset * 60000).toISOString().split("T")[0];
+}
+function parseFecha(str) { return new Date(str + "T00:00:00"); }
+function formatFecha(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function diasEntre(a, b) { return Math.round((b - a) / 86400000); }
+function aMinutos(hhmm) {
+  const p = (hhmm || "09:00").split(":");
+  return (parseInt(p[0], 10) || 0) * 60 + (parseInt(p[1], 10) || 0);
+}
+function aHHMM(mins) {
+  const m = ((mins % 1440) + 1440) % 1440;
+  return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+function claveItem(asig, tituloBase) { return asig + "||" + tituloBase; }
+function limpiarTituloParte(titulo) { return String(titulo || "").replace(/\s*\(Parte \d+\/\d+\)$/, ""); }
+function claveClaseUntis(u) { return u.fecha + "|" + u.inicio + "|" + u.fin + "|" + u.titulo; }
+
+function limpiarNombreUntis(titulo) {
+  if (!titulo) return "Clase";
+  const partes = String(titulo).split("|").map(function(s) { return s.trim(); }).filter(Boolean);
+  const validas = [];
+  partes.forEach(function(parte) {
+    const sub = parte.split("/").map(function(s) { return s.trim(); }).filter(Boolean);
+    sub.forEach(function(tok) {
+      if (/^[A-Z]{2,5}\d+[\-\d\.]*$/i.test(tok)) return;
+      if (/^(PGD|GA|GL|GO|G|P|T|B|S|A|L|Lab)[A-Za-z0-9\.\-_]*\d+[A-Za-z0-9\.\-_]*$/i.test(tok)) return;
+      if (/^\d[\d\.\-_]*$/.test(tok)) return;
+      if (tok.length <= 3 && /\d/.test(tok)) return;
+      const limpio = tok.replace(/^[A-Z0-9]{2,6}-\d[\d\-]*\s*/i, "").trim();
+      if (limpio.length > 2 && validas.indexOf(limpio) === -1) validas.push(limpio);
+    });
+  });
+  return validas.length ? validas.join(" / ") : titulo;
+}
+
+function normalizarConfig(c) {
+  if (!c.fecha_inicio) c.fecha_inicio = hoyISO();
+  if (!c.max_horas_bloque) c.max_horas_bloque = 2;
+  if (!c.modo_reparto) c.modo_reparto = "intercalado";
+  if (!c.hora_inicio_dia) c.hora_inicio_dia = "08:30";
+  if (!c.hora_fin_dia) c.hora_fin_dia = "22:00";
+  if (!c.hora_comida_libre) c.hora_comida_libre = "14:00";
+  if (c.comida_auto === undefined) c.comida_auto = true;
+  if (c.descanso_min === undefined) c.descanso_min = 15;
+  if (!Array.isArray(c.horas_por_dia)) c.horas_por_dia = [4, 4, 4, 4, 4, 6, 6];
+  if (!Array.isArray(c.bloques_fijos)) c.bloques_fijos = [];
+  if (!Array.isArray(c.bloques_untis)) c.bloques_untis = [];
+  if (!c.untis_estado || typeof c.untis_estado !== "object") c.untis_estado = {};
+  if (!c.comida_por_fecha || typeof c.comida_por_fecha !== "object") c.comida_por_fecha = {};
+  if (!Array.isArray(c.excepciones_fecha)) c.excepciones_fecha = [];
+  if (!Array.isArray(c.asignaturas)) c.asignaturas = [];
+  if (!Array.isArray(c.historial_completado)) c.historial_completado = [];
+  if (!Array.isArray(c.notas_postit)) c.notas_postit = [];
+  c.notas_postit.forEach(function(n, idx) {
+    if (typeof n.x !== "number") n.x = 16 + (idx % 2) * 240;
+    if (typeof n.y !== "number") n.y = 16 + Math.floor(idx / 2) * 155;
+  });
+  return c;
+}
+
+function cargarConfigInicial() {
+  try {
+    const saved = localStorage.getItem(STORAGE_CONFIG) || localStorage.getItem("organizador_estudio_config_v2");
+    if (saved) return normalizarConfig(JSON.parse(saved));
+  } catch (e) {}
+  if (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.config) {
+    return normalizarConfig(window.__EMBEDDED_DATA__.config);
+  }
+  return normalizarConfig({});
+}
+
+function guardarConfig() {
+  localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+  programarSubidaNube();
+}
+
+function guardarProgreso() {
+  localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+  programarSubidaNube();
+}
+
+function resetTodo() {
+  if (confirm("¿Borrar toda la configuración, horario Untis, progreso y post-its (también en la nube)?")) {
+    localStorage.removeItem(STORAGE_CONFIG);
+    localStorage.removeItem(STORAGE_DONE);
+    config = normalizarConfig({});
+    completed = {};
+    guardarConfig();
+    renderFormulario();
+    renderPostits();
+    actualizarStatsSidebar();
+    cambiarTab("form");
+  }
+}
+
+// ==========================================
+// CAMBIAR ESTADO DE CLASE UNTIS Y COMIDA POR DÍA
+// ==========================================
+
+function cambiarEstadoUntis(clave, nuevoEstado) {
+  if (nuevoEstado === "normal") delete config.untis_estado[clave];
+  else config.untis_estado[clave] = nuevoEstado;
+  guardarConfig();
+  planActual = generarPlan(config);
+  renderPlan();
+}
+
+function cambiarHoraComidaDia(fechaStr, nuevaHora) {
+  if (!nuevaHora || nuevaHora === config.hora_comida_libre) {
+    delete config.comida_por_fecha[fechaStr];
+  } else {
+    config.comida_por_fecha[fechaStr] = nuevaHora;
+  }
+  guardarConfig();
+  planActual = generarPlan(config);
+  renderPlan();
+}
+
+// ==========================================
+// TABLERO LIBRE DE POST-ITS ARRASTRABLES
+// ==========================================
+
+function toggleFormNota(forzar) {
+  const box = document.getElementById("nota-form-box");
+  const abrir = forzar !== undefined ? forzar : box.classList.contains("hidden");
+  box.classList.toggle("hidden", !abrir);
+  if (abrir) {
+    poblarSelectAsignaturasNota();
+    document.getElementById("nota-texto").focus();
+  }
+}
+
+function poblarSelectAsignaturasNota() {
+  const selAsig = document.getElementById("nota-asig");
+  const opciones = config.asignaturas.map(function(a, idx) {
+    return '<option value="' + idx + '">' + escapeHtml(a.nombre || ("Asignatura " + (idx + 1))) + '</option>';
+  });
+  opciones.push('<option value="general">General (sin asignatura)</option>');
+  selAsig.innerHTML = opciones.join("");
+  actualizarDestinosNota();
+}
+
+function actualizarDestinosNota() {
+  const val = document.getElementById("nota-asig").value;
+  const selDest = document.getElementById("nota-destino");
+  if (val === "general" || !config.asignaturas[val]) {
+    selDest.innerHTML = '<option value="General">Recordatorio general</option>';
+    return;
+  }
+  const asig = config.asignaturas[val];
+  const destinos = [];
+  destinos.push({ val: "Examen final (" + (asig.fecha_examen || "sin fecha") + ")", label: "Examen final (" + (asig.fecha_examen || "sin fecha") + ")" });
+  (asig.tareas || []).forEach(function(t) {
+    const etiqueta = (t.tipo || "Tarea") + (t.titulo ? ": " + t.titulo : "");
+    destinos.push({ val: etiqueta, label: etiqueta });
+  });
+  destinos.push({ val: "Temario / Clases", label: "Temario / Clases" });
+  selDest.innerHTML = destinos.map(function(d) {
+    return '<option value="' + escapeAttr(d.val) + '">' + escapeHtml(d.label) + '</option>';
+  }).join("");
+}
+
+function guardarNuevaNota() {
+  const texto = document.getElementById("nota-texto").value.trim();
+  if (!texto) { alert("Escribe algo en la nota antes de guardarla."); return; }
+  const asigVal = document.getElementById("nota-asig").value;
+  const destino = document.getElementById("nota-destino").value || "General";
+  let nombreAsig = "General", colorAsig = "#475569";
+
+  if (asigVal !== "general" && config.asignaturas[asigVal]) {
+    nombreAsig = config.asignaturas[asigVal].nombre || "Asignatura";
+    colorAsig = config.asignaturas[asigVal].color || "#3b82f6";
+  }
+
+  const idx = config.notas_postit.length;
+  const canvasW = document.getElementById("postits-canvas").clientWidth || 480;
+  const cols = Math.max(1, Math.floor((canvasW - 16) / 240));
+  config.notas_postit.push({
+    id: "nota_" + Date.now(),
+    asignatura: nombreAsig, color: colorAsig, destino: destino, texto: texto,
+    x: 14 + (idx % cols) * 240, y: 14 + Math.floor(idx / cols) * 150
+  });
+  guardarConfig();
+  document.getElementById("nota-texto").value = "";
+  toggleFormNota(false);
+  renderPostits();
+}
+
+function eliminarNota(id) {
+  config.notas_postit = config.notas_postit.filter(function(n) { return n.id !== id; });
+  guardarConfig();
+  renderPostits();
+}
+
+function renderPostits() {
+  const canvas = document.getElementById("postits-canvas");
+  if (!config.notas_postit || config.notas_postit.length === 0) {
+    canvas.innerHTML = '<div class="empty-canvas-msg">No tienes notas todavía.<br>Pulsa "+ Añadir nota" para crear un post-it.</div>';
+    return;
+  }
+  canvas.innerHTML = config.notas_postit.map(function(n) {
+    return '<div class="postit" data-id="' + n.id + '" style="left:' + n.x + 'px; top:' + n.y + 'px; border-top-color:' + (n.color || '#eab308') + '">' +
+      '<div class="postit-header">' +
+        '<div class="postit-tags">' +
+          '<span class="postit-asig" style="background:' + (n.color || '#475569') + '">' + escapeHtml(n.asignatura) + '</span>' +
+          '<span class="postit-dest">' + escapeHtml(n.destino) + '</span>' +
+        '</div>' +
+        '<button class="postit-del" title="Borrar nota" onclick="eliminarNota(\'' + n.id + '\')">✕</button>' +
+      '</div>' +
+      '<div class="postit-body">' + escapeHtml(n.texto) + '</div>' +
+    '</div>';
+  }).join("");
+
+  canvas.querySelectorAll(".postit").forEach(function(el) {
+    el.addEventListener("pointerdown", iniciarArrastrePostit);
+  });
+}
+
+function iniciarArrastrePostit(e) {
+  if (window.innerWidth <= 780) return;
+  if (e.target.closest(".postit-del")) return;
+  const el = e.currentTarget;
+  const id = el.getAttribute("data-id");
+  const nota = config.notas_postit.find(function(n) { return n.id === id; });
+  if (!nota) return;
+
+  el.setPointerCapture(e.pointerId);
+  topZIndex++;
+  el.style.zIndex = topZIndex;
+  const startMouseX = e.clientX, startMouseY = e.clientY;
+  const startX = nota.x || 0, startY = nota.y || 0;
+
+  function onMove(ev) {
+    const nx = Math.max(0, Math.round(startX + (ev.clientX - startMouseX)));
+    const ny = Math.max(0, Math.round(startY + (ev.clientY - startMouseY)));
+    el.style.left = nx + "px"; el.style.top = ny + "px";
+    nota.x = nx; nota.y = ny;
+  }
+  function onUp(ev) {
+    el.removeEventListener("pointermove", onMove);
+    el.removeEventListener("pointerup", onUp);
+    el.removeEventListener("pointercancel", onUp);
+    try { el.releasePointerCapture(ev.pointerId); } catch (err) {}
+    guardarConfig();
+  }
+  el.addEventListener("pointermove", onMove);
+  el.addEventListener("pointerup", onUp);
+  el.addEventListener("pointercancel", onUp);
+}
+
+// ==========================================
+// IMPORTAR HORARIO UNTIS
+// ==========================================
+
+function importarUntis(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!Array.isArray(parsed)) throw new Error("El archivo debe ser una lista JSON de clases.");
+      const limpias = parsed.filter(function(c) { return c.fecha && c.inicio && c.fin; }).map(function(c) {
+        return {
+          fecha: String(c.fecha),
+          inicio: String(c.inicio).slice(0, 5),
+          fin: String(c.fin).slice(0, 5),
+          titulo: String(c.titulo || "Clase")
+        };
+      });
+      if (!limpias.length) throw new Error("No se encontraron clases válidas en el JSON.");
+      limpias.sort(function(a, b) {
+        if (a.fecha !== b.fecha) return a.fecha.localeCompare(b.fecha);
+        return a.inicio.localeCompare(b.inicio);
+      });
+      config.bloques_untis = limpias;
+      guardarConfig();
+      renderFormulario();
+      if (planActual) { planActual = generarPlan(config); renderPlan(); }
+      alert("Horario Untis cargado y sincronizado: " + limpias.length + " clases.");
+    } catch (err) {
+      alert("Error al leer horario_untis.json: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = "";
+}
+
+function borrarUntis() {
+  if (!config.bloques_untis.length) return;
+  if (confirm("¿Quitar el horario de Untis cargado?")) {
+    config.bloques_untis = [];
+    config.untis_estado = {};
+    guardarConfig();
+    renderFormulario();
+  }
+}
+
+// ==========================================
+// RENDER FORMULARIO
+// ==========================================
+
+function renderFormulario() {
+  document.getElementById("fecha_inicio").value = config.fecha_inicio;
+  document.getElementById("max_horas_bloque").value = config.max_horas_bloque;
+  document.getElementById("modo_reparto").value = config.modo_reparto;
+  document.getElementById("hora_inicio_dia").value = config.hora_inicio_dia;
+  document.getElementById("hora_fin_dia").value = config.hora_fin_dia;
+  document.getElementById("hora_comida_libre").value = config.hora_comida_libre;
+  document.getElementById("descanso_min").value = config.descanso_min;
+  document.getElementById("comida_auto").checked = !!config.comida_auto;
+
+  const uStat = document.getElementById("untis-status");
+  const uBtnBorrar = document.getElementById("btn-borrar-untis");
+  if (config.bloques_untis && config.bloques_untis.length > 0) {
+    const prim = config.bloques_untis[0].fecha;
+    const ult = config.bloques_untis[config.bloques_untis.length - 1].fecha;
+    uStat.textContent = "✅ " + config.bloques_untis.length + " clases (" + prim + " a " + ult + ").";
+    uBtnBorrar.classList.remove("hidden");
+  } else {
+    uStat.textContent = "Ningún archivo horario_untis.json cargado todavía.";
+    uBtnBorrar.classList.add("hidden");
+  }
+
+  document.getElementById("horas-semana-container").innerHTML = DIAS_SEMANA.map(function(dia, idx) {
+    return '<label>' + dia.slice(0, 3) +
+      '<input type="number" min="0" max="16" step="0.5" value="' + config.horas_por_dia[idx] +
+      '" onchange="actualizarHoraDia(' + idx + ', this.value)"></label>';
+  }).join("");
+
+  const diasOpciones = [
+    ["todos", "Todos los días"], ["lv", "Lunes a Viernes"], ["sd", "Fin de semana"],
+    ["0", "Solo Lunes"], ["1", "Solo Martes"], ["2", "Solo Miércoles"],
+    ["3", "Solo Jueves"], ["4", "Solo Viernes"], ["5", "Solo Sábado"], ["6", "Solo Domingo"]
+  ];
+  document.getElementById("bloques-fijos-container").innerHTML = config.bloques_fijos.map(function(bf, idx) {
+    const opts = diasOpciones.map(function(o) {
+      return '<option value="' + o[0] + '"' + (bf.dias === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+    }).join("");
+    return '<div class="fixed-item">' +
+      '<input type="text" placeholder="Ej: Deporte, Trabajo" value="' + escapeAttr(bf.titulo) + '" oninput="actualizarBloqueFijo(' + idx + ',\'titulo\', this.value)">' +
+      '<input type="time" value="' + bf.inicio + '" onchange="actualizarBloqueFijo(' + idx + ',\'inicio\', this.value)">' +
+      '<input type="time" value="' + bf.fin + '" onchange="actualizarBloqueFijo(' + idx + ',\'fin\', this.value)">' +
+      '<select onchange="actualizarBloqueFijo(' + idx + ',\'dias\', this.value)">' + opts + '</select>' +
+      '<button class="danger sm" onclick="eliminarBloqueFijo(' + idx + ')">✕</button>' +
+    '</div>';
+  }).join("");
+
+  document.getElementById("excepciones-container").innerHTML = config.excepciones_fecha.map(function(ex, idx) {
+    return '<div class="exc-item">' +
+      '<input type="date" value="' + ex.fecha + '" onchange="actualizarExcepcion(' + idx + ',\'fecha\', this.value)">' +
+      '<input type="number" min="0" max="16" step="0.5" value="' + ex.horas + '" onchange="actualizarExcepcion(' + idx + ',\'horas\', parseFloat(this.value)||0)">' +
+      '<input type="text" placeholder="Motivo (ej: Festivo, Examen...)" value="' + escapeAttr(ex.motivo || "") + '" oninput="actualizarExcepcion(' + idx + ',\'motivo\', this.value)">' +
+      '<button class="danger sm" onclick="eliminarExcepcion(' + idx + ')">✕</button>' +
+    '</div>';
+  }).join("");
+
+  const asigCont = document.getElementById("asignaturas-form-container");
+  if (!config.asignaturas.length) {
+    asigCont.innerHTML = '<div class="card" style="color:var(--muted);">No hay asignaturas. Pulsa "+ Añadir asignatura" o "Cargar JSON".</div>';
+    return;
+  }
+
+  asigCont.innerHTML = config.asignaturas.map(function(asig, aIdx) {
+    const espHtml = (asig.horas_especificas || []).map(function(he, hIdx) {
+      return '<div class="override-item">' +
+        '<label>Tema nº<input type="number" min="1" max="' + Math.max(1, asig.num_temas) + '" value="' + he.tema + '" onchange="actualizarHoraEspecifica(' + aIdx + ',' + hIdx + ',\'tema\', parseInt(this.value)||1)"></label>' +
+        '<label>Horas<input type="number" min="0.5" max="40" step="0.5" value="' + he.horas + '" onchange="actualizarHoraEspecifica(' + aIdx + ',' + hIdx + ',\'horas\', parseFloat(this.value)||1)"></label>' +
+        '<button class="danger sm" style="margin-top:18px;" onclick="eliminarHoraEspecifica(' + aIdx + ',' + hIdx + ')">✕</button>' +
+      '</div>';
+    }).join("");
+
+    const tareasHtml = (asig.tareas || []).map(function(t, tIdx) {
+      const opts = TIPOS_TAREA.map(function(tipo) {
+        return '<option value="' + tipo + '"' + (t.tipo === tipo ? ' selected' : '') + '>' + tipo + '</option>';
+      }).join("");
+      return '<div class="inline-item">' +
+        '<select onchange="actualizarTarea(' + aIdx + ',' + tIdx + ',\'tipo\', this.value)">' + opts + '</select>' +
+        '<input type="text" placeholder="Descripción" value="' + escapeAttr(t.titulo) + '" oninput="actualizarTarea(' + aIdx + ',' + tIdx + ',\'titulo\', this.value)">' +
+        '<input type="number" min="0.5" max="60" step="0.5" value="' + t.horas + '" onchange="actualizarTarea(' + aIdx + ',' + tIdx + ',\'horas\', parseFloat(this.value)||0.5)">' +
+        '<input type="date" value="' + t.fecha_limite + '" onchange="actualizarTarea(' + aIdx + ',' + tIdx + ',\'fecha_limite\', this.value)">' +
+        '<select onchange="actualizarTarea(' + aIdx + ',' + tIdx + ',\'prioridad\', this.value)">' +
+          '<option value="alta"' + (t.prioridad === 'alta' ? ' selected' : '') + '>Alta</option>' +
+          '<option value="media"' + (t.prioridad === 'media' ? ' selected' : '') + '>Media</option>' +
+          '<option value="baja"' + (t.prioridad === 'baja' ? ' selected' : '') + '>Baja</option>' +
+        '</select>' +
+        '<button class="danger sm" onclick="eliminarTarea(' + aIdx + ',' + tIdx + ')">✕</button>' +
+      '</div>';
+    }).join("");
+
+    return '<div class="card subject-editor" style="border-left-color:' + asig.color + '">' +
+      '<div class="row-between" style="margin-bottom:10px;">' +
+        '<h3 style="color:' + asig.color + '">' + escapeHtml(asig.nombre || "Nueva asignatura") + '</h3>' +
+        '<button class="danger sm" onclick="eliminarAsignatura(' + aIdx + ')">Eliminar</button>' +
+      '</div>' +
+      '<div class="grid grid-3">' +
+        '<label>Nombre<input type="text" value="' + escapeAttr(asig.nombre) + '" oninput="actualizarAsig(' + aIdx + ',\'nombre\', this.value)"></label>' +
+        '<label>Fecha examen<input type="date" value="' + asig.fecha_examen + '" onchange="actualizarAsig(' + aIdx + ',\'fecha_examen\', this.value)"></label>' +
+        '<label>Nº de temas<input type="number" min="0" max="50" value="' + asig.num_temas + '" onchange="actualizarAsig(' + aIdx + ',\'num_temas\', parseInt(this.value)||0)"></label>' +
+        '<label>Horas aprox./tema<input type="number" min="0.5" max="40" step="0.5" value="' + asig.horas_por_tema + '" onchange="actualizarAsig(' + aIdx + ',\'horas_por_tema\', parseFloat(this.value)||0.5)"></label>' +
+        '<label>Color<input type="color" value="' + asig.color + '" onchange="actualizarAsig(' + aIdx + ',\'color\', this.value)"></label>' +
+      '</div>' +
+      '<div class="subcard"><div class="row-between"><span style="font-size:0.84rem;color:var(--muted);">⏱️ Horas distintas para temas concretos</span><button class="sm" onclick="anadirHoraEspecifica(' + aIdx + ')">+ Tema</button></div>' + espHtml + '</div>' +
+      '<div class="subcard"><div class="row-between"><span style="font-size:0.84rem;color:var(--muted);">📝 Tareas extra</span><button class="sm primary" onclick="anadirTarea(' + aIdx + ')">+ Tarea</button></div>' + tareasHtml + '</div>' +
+    '</div>';
+  }).join("");
+}
+
+function actualizarGeneral() {
+  config.fecha_inicio = document.getElementById("fecha_inicio").value || hoyISO();
+  config.max_horas_bloque = Math.max(0.5, parseFloat(document.getElementById("max_horas_bloque").value) || 2);
+  config.modo_reparto = document.getElementById("modo_reparto").value || "intercalado";
+  config.hora_inicio_dia = document.getElementById("hora_inicio_dia").value || "08:30";
+  config.hora_fin_dia = document.getElementById("hora_fin_dia").value || "22:00";
+  config.hora_comida_libre = document.getElementById("hora_comida_libre").value || "14:00";
+  config.descanso_min = Math.max(0, parseInt(document.getElementById("descanso_min").value, 10) || 0);
+  config.comida_auto = document.getElementById("comida_auto").checked;
+  guardarConfig();
+}
+function actualizarHoraDia(idx, val) { config.horas_por_dia[idx] = Math.max(0, parseFloat(val) || 0); guardarConfig(); }
+function anadirBloqueFijo() { config.bloques_fijos.push({ titulo: "Entreno", inicio: "18:00", fin: "19:30", dias: "lv" }); guardarConfig(); renderFormulario(); }
+function actualizarBloqueFijo(idx, c, v) { config.bloques_fijos[idx][c] = v; guardarConfig(); }
+function eliminarBloqueFijo(idx) { config.bloques_fijos.splice(idx, 1); guardarConfig(); renderFormulario(); }
+function anadirExcepcion() { config.excepciones_fecha.push({ fecha: hoyISO(), horas: 0, motivo: "Día libre" }); guardarConfig(); renderFormulario(); }
+function actualizarExcepcion(idx, c, v) { config.excepciones_fecha[idx][c] = v; guardarConfig(); }
+function eliminarExcepcion(idx) { config.excepciones_fecha.splice(idx, 1); guardarConfig(); renderFormulario(); }
+
+function anadirAsignatura() {
+  config.asignaturas.push({
+    nombre: "Asignatura " + (config.asignaturas.length + 1),
+    color: COLORES_DEFECTO[config.asignaturas.length % COLORES_DEFECTO.length],
+    fecha_examen: sumarDiasISO(30), num_temas: 5, horas_por_tema: 3, horas_especificas: [], tareas: []
+  });
+  guardarConfig(); renderFormulario();
+}
+function eliminarAsignatura(idx) { config.asignaturas.splice(idx, 1); guardarConfig(); renderFormulario(); }
+function actualizarAsig(idx, c, v) { config.asignaturas[idx][c] = v; guardarConfig(); if (c === "color") renderFormulario(); }
+function anadirHoraEspecifica(aIdx) { config.asignaturas[aIdx].horas_especificas.push({ tema: 1, horas: 4 }); guardarConfig(); renderFormulario(); }
+function actualizarHoraEspecifica(aIdx, hIdx, c, v) { config.asignaturas[aIdx].horas_especificas[hIdx][c] = v; guardarConfig(); }
+function eliminarHoraEspecifica(aIdx, hIdx) { config.asignaturas[aIdx].horas_especificas.splice(hIdx, 1); guardarConfig(); renderFormulario(); }
+function anadirTarea(aIdx) {
+  config.asignaturas[aIdx].tareas.push({ tipo: "Ejercicios", titulo: "", horas: 2, fecha_limite: config.asignaturas[aIdx].fecha_examen || sumarDiasISO(15), prioridad: "media" });
+  guardarConfig(); renderFormulario();
+}
+function actualizarTarea(aIdx, tIdx, c, v) { config.asignaturas[aIdx].tareas[tIdx][c] = v; guardarConfig(); }
+function eliminarTarea(aIdx, tIdx) { config.asignaturas[aIdx].tareas.splice(tIdx, 1); guardarConfig(); renderFormulario(); }
+
+// ==========================================
+// PLANIFICACIÓN CON UNTIS, COMIDA/SIESTA AUTO Y HORA FIN
+// ==========================================
+
+function obtenerMapaExcepciones(cfg) {
+  const mapa = {};
+  (cfg.excepciones_fecha || []).forEach(function(e) {
+    if (e.fecha) mapa[e.fecha] = { horas: Math.max(0, Number(e.horas) || 0), motivo: e.motivo || "" };
+  });
+  return mapa;
+}
+
+function horasDeEseDia(fechaObj, cfg, mapaExc) {
+  const fStr = formatFecha(fechaObj);
+  if (mapaExc[fStr] !== undefined) return mapaExc[fStr].horas;
+  const dow = (fechaObj.getDay() + 6) % 7;
+  return Number(cfg.horas_por_dia[dow] || 0);
+}
+
+function horasDisponiblesHasta(diaActual, usadasHoy, fechaLimStr, cfg, mapaExc) {
+  const lim = parseFecha(fechaLimStr);
+  if (diaActual > lim) return 0;
+  let total = 0;
+  let d = new Date(diaActual);
+  let esHoy = true;
+  while (d <= lim) {
+    const h = horasDeEseDia(d, cfg, mapaExc);
+    total += esHoy ? Math.max(0, h - usadasHoy) : h;
+    esHoy = false;
+    d.setDate(d.getDate() + 1);
+  }
+  return Number(total.toFixed(2));
+}
+
+function obtenerBloquesFijosYUntis(dow, fechaStr, cfg) {
+  const obstaculos = [];
+  const clasesSaltadas = [];
+  let ultimaClaseActivaFin = -1;
+
+  // 1. Bloques fijos recurrentes
+  (cfg.bloques_fijos || []).forEach(function(bf) {
+    let aplica = false;
+    if (bf.fecha) aplica = bf.fecha === fechaStr;
+    else if (bf.dias === "todos") aplica = true;
+    else if (bf.dias === "lv") aplica = dow >= 0 && dow <= 4;
+    else if (bf.dias === "sd") aplica = dow >= 5;
+    else aplica = String(dow) === String(bf.dias);
+
+    if (aplica) {
+      const ini = aMinutos(bf.inicio), fin = aMinutos(bf.fin);
+      if (fin > ini) {
+        obstaculos.push({ titulo: bf.titulo || "Ocupado", ini: ini, fin: fin, inicio: bf.inicio, finStr: bf.fin, tipoFijo: "manual" });
+      }
+    }
+  });
+
+  // 2. Clases de WebUntis para esa fecha
+  (cfg.bloques_untis || []).forEach(function(u) {
+    if (u.fecha === fechaStr) {
+      const ini = aMinutos(u.inicio), fin = aMinutos(u.fin);
+      if (fin > ini) {
+        const k = claveClaseUntis(u);
+        const estado = (cfg.untis_estado && cfg.untis_estado[k]) || "normal";
+        const obj = {
+          clave: k,
+          titulo: limpiarNombreUntis(u.titulo),
+          ini: ini, fin: fin, inicio: u.inicio, finStr: u.fin,
+          tipoFijo: "untis",
+          estado: estado
+        };
+        if (estado === "normal") {
+          obstaculos.push(obj);
+          if (fin > ultimaClaseActivaFin) ultimaClaseActivaFin = fin;
+        } else if (estado === "cancelada") {
+          obj.tipoFijo = "untis_saltada";
+          obstaculos.push(obj);
+        } else {
+          clasesSaltadas.push(obj);
+        }
+      }
+    }
+  });
+
+  // 3. Comida automática (2h tras la última clase activa, o personalizable si no hay clase) + 30m de siesta
+  if (cfg.comida_auto) {
+    const tieneClases = ultimaClaseActivaFin > 0;
+    const horaCustom = !tieneClases && cfg.comida_por_fecha && cfg.comida_por_fecha[fechaStr];
+    const iniComida = tieneClases
+      ? ultimaClaseActivaFin
+      : aMinutos(horaCustom || cfg.hora_comida_libre || "14:00");
+    const finComida = iniComida + 120;
+
+    obstaculos.push({
+      titulo: "Comida (2h)",
+      ini: iniComida, fin: finComida,
+      inicio: aHHMM(iniComida), finStr: aHHMM(finComida),
+      tipoFijo: "comida",
+      fecha: fechaStr,
+      editable: !tieneClases,
+      esPersonalizada: !!horaCustom
+    });
+
+    const iniSiesta = finComida;
+    const finSiesta = iniSiesta + 30;
+    obstaculos.push({
+      titulo: "Siesta (30m)",
+      ini: iniSiesta, fin: finSiesta,
+      inicio: aHHMM(iniSiesta), finStr: aHHMM(finSiesta),
+      tipoFijo: "siesta"
+    });
+  }
+
+  obstaculos.sort(function(a, b) { return a.ini - b.ini; });
+  return { obstaculos: obstaculos, clasesSaltadas: clasesSaltadas };
+}
+
+function asignarHorasADia(bloquesEstudio, dow, fechaStr, cfg) {
+  const infoDia = obtenerBloquesFijosYUntis(dow, fechaStr, cfg);
+  const obstaculos = infoDia.obstaculos;
+  const clasesSaltadas = infoDia.clasesSaltadas;
+
+  let cursor = aMinutos(cfg.hora_inicio_dia || "08:30");
+  const finDiaMin = aMinutos(cfg.hora_fin_dia || "22:00");
+  const descanso = Math.max(0, Number(cfg.descanso_min) || 0);
+
+  const bloquesColocados = [];
+
+  bloquesEstudio.forEach(function(b) {
+    let restanteMin = Math.round(b.horas * 60);
+    let subParte = 0;
+    let guard = 0;
+
+    while (restanteMin >= 15 && guard < 50) {
+      guard++;
+      for (let i = 0; i < obstaculos.length; i++) {
+        if (cursor >= obstaculos[i].ini && cursor < obstaculos[i].fin) {
+          cursor = obstaculos[i].fin + (descanso > 0 ? Math.min(descanso, 10) : 0);
+        }
+      }
+
+      let proxObstaculo = null;
+      for (let i = 0; i < obstaculos.length; i++) {
+        if (obstaculos[i].ini > cursor) {
+          proxObstaculo = obstaculos[i];
+          break;
+        }
+      }
+
+      const huecoMin = proxObstaculo ? (proxObstaculo.ini - cursor) : restanteMin;
+
+      if (huecoMin >= restanteMin) {
+        let copia = b;
+        if (subParte > 0) {
+          subParte++;
+          copia = Object.assign({}, b, {
+            bloque_id: b.bloque_id + "_s" + subParte,
+            horas: Number((restanteMin / 60).toFixed(2))
+          });
+        }
+        copia.hora_inicio = aHHMM(cursor);
+        copia.hora_fin = aHHMM(cursor + restanteMin);
+        copia._iniMin = cursor;
+        copia._finMin = cursor + restanteMin;
+        copia.pasa_hora_fin = (cursor + restanteMin) > finDiaMin;
+        bloquesColocados.push(copia);
+        cursor += restanteMin + descanso;
+        restanteMin = 0;
+      } else if (huecoMin >= 30) {
+        subParte++;
+        const trozo = Object.assign({}, b, {
+          bloque_id: b.bloque_id + "_s" + subParte,
+          horas: Number((huecoMin / 60).toFixed(2)),
+          hora_inicio: aHHMM(cursor),
+          hora_fin: aHHMM(cursor + huecoMin),
+          _iniMin: cursor,
+          _finMin: cursor + huecoMin,
+          pasa_hora_fin: (cursor + huecoMin) > finDiaMin
+        });
+        bloquesColocados.push(trozo);
+        restanteMin -= huecoMin;
+        cursor = proxObstaculo.fin + (descanso > 0 ? Math.min(descanso, 10) : 0);
+      } else {
+        cursor = proxObstaculo.fin + (descanso > 0 ? Math.min(descanso, 10) : 0);
+      }
+    }
+  });
+
+  bloquesEstudio.length = 0;
+  bloquesColocados.forEach(function(bc) { bloquesEstudio.push(bc); });
+
+  clasesSaltadas.forEach(function(cs) {
+    if (cs.estado === "sustituida") {
+      const solapados = bloquesColocados.filter(function(b) {
+        return b._iniMin < cs.fin && b._finMin > cs.ini;
+      }).map(function(b) { return b.asignatura + " (" + b.titulo + ")"; });
+      cs.sustituidaPor = solapados.length ? solapados.join(", ") : "Hueco libre";
+    }
+  });
+
+  const timeline = [];
+  bloquesColocados.forEach(function(b) { timeline.push({ tipo: "estudio", sortMin: b._iniMin, data: b }); });
+  obstaculos.forEach(function(f) { timeline.push({ tipo: f.tipoFijo, sortMin: f.ini, data: f }); });
+  clasesSaltadas.forEach(function(cs) { timeline.push({ tipo: "untis_saltada", sortMin: cs.ini, data: cs }); });
+  timeline.sort(function(a, b) {
+    if (a.sortMin !== b.sortMin) return a.sortMin - b.sortMin;
+    return a.tipo === "untis_saltada" ? -1 : 1;
+  });
+  return timeline;
+}
+
+function generarPlan(cfg) {
+  const sumaSemana = cfg.horas_por_dia.reduce(function(a, b) { return a + b; }, 0);
+  if (sumaSemana <= 0) return null;
+
+  const mapaExc = obtenerMapaExcepciones(cfg);
+  const fechaBase = cfg.fecha_replanificacion || cfg.fecha_inicio;
+  const fechaInicio = parseFecha(fechaBase);
+  const maxBloque = Math.max(0.5, Number(cfg.max_horas_bloque) || 2);
+  const modo = cfg.modo_reparto || "intercalado";
+
+  const horasHechasPorClave = {};
+  (cfg.historial_completado || []).forEach(function(diaH) {
+    (diaH.bloques || []).forEach(function(b) {
+      const k = claveItem(b.asignatura, limpiarTituloParte(b.titulo));
+      horasHechasPorClave[k] = Number(((horasHechasPorClave[k] || 0) + b.horas).toFixed(2));
+    });
+  });
+
+  const items = [];
+  const asignaturasResumen = [];
+  const colasPorAsig = {};
+  let counter = 1;
+
+  for (const asig of cfg.asignaturas) {
+    const nombreAsig = asig.nombre || "Sin nombre";
+    const mapaEsp = {};
+    for (const he of (asig.horas_especificas || [])) mapaEsp[he.tema] = Number(he.horas);
+
+    let horasAsig = 0;
+    const itemsAsig = [];
+
+    for (let i = 1; i <= (asig.num_temas || 0); i++) {
+      const h = mapaEsp[i] !== undefined ? mapaEsp[i] : Number(asig.horas_por_tema);
+      const item = {
+        id: "item_" + (counter++), asignatura: nombreAsig, color: asig.color,
+        tipo: "Tema", titulo: "Tema " + i, horas: h,
+        fecha_limite: asig.fecha_examen || sumarDiasISO(30), prioridad: "media"
+      };
+      items.push(item); itemsAsig.push(item); horasAsig += h;
+    }
+
+    for (const t of (asig.tareas || [])) {
+      const h = Math.max(0.5, Number(t.horas) || 0.5);
+      const item = {
+        id: "item_" + (counter++), asignatura: nombreAsig, color: asig.color,
+        tipo: t.tipo || "Otro", titulo: t.titulo || t.tipo || "Tarea", horas: h,
+        fecha_limite: t.fecha_limite || asig.fecha_examen || sumarDiasISO(30), prioridad: t.prioridad || "media"
+      };
+      items.push(item); itemsAsig.push(item); horasAsig += h;
+    }
+
+    itemsAsig.sort(function(a, b) {
+      if (a.fecha_limite !== b.fecha_limite) return a.fecha_limite.localeCompare(b.fecha_limite);
+      return (PRIORIDAD_PESO[a.prioridad] ?? 1) - (PRIORIDAD_PESO[b.prioridad] ?? 1);
+    });
+
+    const bloquesAsig = [];
+    for (const item of itemsAsig) {
+      const k = claveItem(item.asignatura, item.titulo);
+      const yaHechas = horasHechasPorClave[k] || 0;
+      let restante = Number(Math.max(0, item.horas - yaHechas).toFixed(2));
+      if (restante <= 0.01) continue;
+
+      let parte = 1;
+      const totalPartes = Math.ceil(restante / maxBloque);
+      while (restante > 0.001) {
+        const dur = Number(Math.min(restante, maxBloque).toFixed(2));
+        bloquesAsig.push({
+          bloque_id: item.id + "_p" + parte, item_id: item.id, asignatura: item.asignatura,
+          color: item.color, tipo: item.tipo,
+          titulo: totalPartes === 1 ? item.titulo : item.titulo + " (Parte " + parte + "/" + totalPartes + ")",
+          titulo_base: item.titulo,
+          horas: dur, fecha_limite: item.fecha_limite, prioridad: item.prioridad
+        });
+        restante = Number((restante - dur).toFixed(2));
+        parte++;
+      }
+    }
+
+    if (bloquesAsig.length > 0) colasPorAsig[nombreAsig] = bloquesAsig;
+    asignaturasResumen.push({
+      nombre: nombreAsig, color: asig.color, fecha_examen: asig.fecha_examen || "-",
+      horas_totales: Number(horasAsig.toFixed(2)), items: itemsAsig
+    });
+  }
+
+  function calcularPresion(cola, diaActual) {
+    const primero = cola[0];
+    const fechaLim = parseFecha(primero.fecha_limite);
+    const diasRest = Math.max(0.5, diasEntre(diaActual, fechaLim) + 1);
+    const horasHastaLimite = cola
+      .filter(function(b) { return b.fecha_limite <= primero.fecha_limite; })
+      .reduce(function(acc, b) { return acc + b.horas; }, 0);
+    return {
+      urgente: diasEntre(diaActual, fechaLim) <= 2,
+      fechaLimite: primero.fecha_limite,
+      presion: horasHastaLimite / diasRest
+    };
+  }
+
+  function calcularMargenes(diaActual, usadasHoy) {
+    const todosBloques = [];
+    const fechasSet = new Set();
+    Object.keys(colasPorAsig).forEach(function(n) {
+      colasPorAsig[n].forEach(function(b) {
+        todosBloques.push(b);
+        fechasSet.add(b.fecha_limite);
+      });
+    });
+    const fechas = Array.from(fechasSet).sort();
+    const margenes = {};
+    fechas.forEach(function(f) {
+      const necesarias = todosBloques
+        .filter(function(b) { return b.fecha_limite <= f; })
+        .reduce(function(acc, b) { return acc + b.horas; }, 0);
+      const disponibles = horasDisponiblesHasta(diaActual, usadasHoy, f, cfg, mapaExc);
+      margenes[f] = Number((disponibles - necesarias).toFixed(2));
+    });
+    return { fechas: fechas, margenes: margenes };
+  }
+
+  const calendario = [];
+  (cfg.historial_completado || []).forEach(function(diaH) { calendario.push(diaH); });
+
+  const avisosRetraso = [];
+  let diaActual = new Date(fechaInicio);
+  let guard = 0;
+
+  while (Object.keys(colasPorAsig).length > 0 && guard < 2000) {
+    guard++;
+    const dow = (diaActual.getDay() + 6) % 7;
+    const fechaStr = formatFecha(diaActual);
+    const disponibles = horasDeEseDia(diaActual, cfg, mapaExc);
+
+    if (disponibles <= 0) {
+      if (mapaExc[fechaStr] && mapaExc[fechaStr].motivo) {
+        calendario.push({
+          fecha: fechaStr, dia_semana: DIAS_SEMANA[dow], horas_totales: 0,
+          motivo_libre: mapaExc[fechaStr].motivo, bloques: [], timeline: []
+        });
+      }
+      diaActual.setDate(diaActual.getDate() + 1);
+      continue;
+    }
+
+    const bloquesDia = [];
+    const horasHoyPorAsig = {};
+    let usadas = 0;
+
+    while (Object.keys(colasPorAsig).length > 0) {
+      const espacio = Number((disponibles - usadas).toFixed(2));
+      if (espacio <= 0.05) break;
+
+      const nombresActivos = Object.keys(colasPorAsig);
+      let elegida = null;
+
+      if (modo === "estricto") {
+        nombresActivos.sort(function(a, b) {
+          const ba = colasPorAsig[a][0], bb = colasPorAsig[b][0];
+          if (ba.fecha_limite !== bb.fecha_limite) return ba.fecha_limite.localeCompare(bb.fecha_limite);
+          return (PRIORIDAD_PESO[ba.prioridad] ?? 1) - (PRIORIDAD_PESO[bb.prioridad] ?? 1);
+        });
+        elegida = nombresActivos[0];
+      } else {
+        const estadoMargen = calcularMargenes(diaActual, usadas);
+        const info = nombresActivos.map(function(nombre) {
+          const b0 = colasPorAsig[nombre][0];
+          const durReal = Math.min(b0.horas, espacio);
+          const p = calcularPresion(colasPorAsig[nombre], diaActual);
+          let segura = true;
+          for (let i = 0; i < estadoMargen.fechas.length; i++) {
+            const f = estadoMargen.fechas[i];
+            if (f < b0.fecha_limite && estadoMargen.margenes[f] < durReal - 0.01) {
+              segura = false;
+              break;
+            }
+          }
+          return { nombre: nombre, horasHoy: horasHoyPorAsig[nombre] || 0, urgente: p.urgente, fechaLimite: p.fechaLimite, presion: p.presion, segura: segura };
+        });
+
+        let candidatas = info.filter(function(x) { return x.segura; });
+        if (candidatas.length === 0) {
+          info.sort(function(a, b) { return a.fechaLimite.localeCompare(b.fechaLimite); });
+          elegida = info[0].nombre;
+        } else {
+          const urgentes = candidatas.filter(function(x) { return x.urgente; });
+          if (urgentes.length > 0) {
+            urgentes.sort(function(a, b) {
+              if (a.fechaLimite !== b.fechaLimite) return a.fechaLimite.localeCompare(b.fechaLimite);
+              return b.presion - a.presion;
+            });
+            elegida = urgentes[0].nombre;
+          } else {
+            const minHorasHoy = Math.min.apply(null, candidatas.map(function(x) { return x.horasHoy; }));
+            const rotacion = candidatas.filter(function(x) { return x.horasHoy === minHorasHoy; });
+            rotacion.sort(function(a, b) {
+              if (Math.abs(b.presion - a.presion) > 0.15) return b.presion - a.presion;
+              return a.fechaLimite.localeCompare(b.fechaLimite);
+            });
+            elegida = rotacion[0].nombre;
+          }
+        }
+      }
+
+      const cola = colasPorAsig[elegida];
+      const b = cola[0];
+
+      if (b.horas <= espacio + 0.01) {
+        const retraso = diaActual > parseFecha(b.fecha_limite);
+        b.retraso = retraso;
+        if (retraso) avisosRetraso.push(b.asignatura + " - " + b.titulo + " (límite: " + b.fecha_limite + ", asignado: " + fechaStr + ")");
+        bloquesDia.push(b);
+        usadas = Number((usadas + b.horas).toFixed(2));
+        horasHoyPorAsig[elegida] = (horasHoyPorAsig[elegida] || 0) + b.horas;
+        cola.shift();
+        if (cola.length === 0) delete colasPorAsig[elegida];
+      } else {
+        if (espacio >= 0.5) {
+          const retraso = diaActual > parseFecha(b.fecha_limite);
+          const parcial = Object.assign({}, b, { bloque_id: b.bloque_id + "_a", horas: espacio, retraso: retraso });
+          bloquesDia.push(parcial);
+          b.bloque_id = b.bloque_id + "_b";
+          b.horas = Number((b.horas - espacio).toFixed(2));
+          usadas = disponibles;
+          horasHoyPorAsig[elegida] = (horasHoyPorAsig[elegida] || 0) + espacio;
+        }
+        break;
+      }
+    }
+
+    if (bloquesDia.length > 0) {
+      const timeline = asignarHorasADia(bloquesDia, dow, fechaStr, cfg);
+      calendario.push({
+        fecha: fechaStr, dia_semana: DIAS_SEMANA[dow],
+        horas_totales: Number(usadas.toFixed(2)),
+        bloques: bloquesDia, timeline: timeline
+      });
+    }
+    diaActual.setDate(diaActual.getDate() + 1);
+  }
+
+  return {
+    generado_el: new Date().toLocaleString("es-ES"),
+    horas_totales: Number(items.reduce(function(acc, i) { return acc + i.horas; }, 0).toFixed(2)),
+    total_items: items.length,
+    total_dias: calendario.filter(function(d) { return d.bloques.length > 0; }).length,
+    asignaturas: asignaturasResumen,
+    calendario: calendario,
+    avisos_retraso: avisosRetraso
+  };
+}
+
+// ==========================================
+// REPLANIFICAR ATRASOS
+// ==========================================
+
+function replanificarAtrasos() {
+  if (!planActual) return;
+  const hoy = hoyISO();
+  if (!confirm("Se conservará todo lo completado y se recolocarán los bloques pendientes desde hoy (" + hoy + "). ¿Continuar?")) return;
+
+  const historial = [];
+  planActual.calendario.forEach(function(dia) {
+    const hechos = (dia.bloques || []).filter(function(b) { return b.congelado || !!completed[b.bloque_id]; });
+    if (hechos.length > 0) {
+      const congelados = hechos.map(function(b) {
+        completed[b.bloque_id] = true;
+        return Object.assign({}, b, { congelado: true });
+      });
+      const hSum = congelados.reduce(function(acc, b) { return acc + b.horas; }, 0);
+      historial.push({
+        fecha: dia.fecha, dia_semana: dia.dia_semana,
+        horas_totales: Number(hSum.toFixed(2)),
+        congelado: true,
+        bloques: congelados,
+        timeline: congelados.map(function(b) { return { tipo: "estudio", sortMin: b._iniMin || 0, data: b }; })
+      });
+    }
+  });
+
+  config.historial_completado = historial;
+  config.fecha_replanificacion = hoy;
+  localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+  guardarConfig();
+  planActual = generarPlan(config);
+  renderPlan();
+}
+
+function quitarReplanificacion() {
+  config.historial_completado = [];
+  config.fecha_replanificacion = null;
+  guardarConfig();
+  planActual = generarPlan(config);
+  renderPlan();
+}
+
+// ==========================================
+// POMODORO (LATERAL IZQUIERDO)
+// ==========================================
+
+let pomo = { interval: null, running: false, isBreak: false, secondsLeft: 50 * 60 };
+
+function emitirSonido() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.25, 0.5].forEach(function(delay) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.18, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.2);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + 0.22);
+    });
+  } catch (e) {}
+}
+
+function pomoActualizarUI() {
+  const m = Math.floor(pomo.secondsLeft / 60);
+  const s = pomo.secondsLeft % 60;
+  const disp = document.getElementById("pomo-display");
+  disp.textContent = String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  disp.classList.toggle("break-mode", pomo.isBreak);
+  document.getElementById("pomo-phase").textContent = pomo.isBreak ? "Descanso" : "Estudio";
+  document.getElementById("pomo-toggle-btn").textContent = pomo.running ? "⏸ Pausar" : "▶ Iniciar";
+}
+
+function pomoActualizarConfig() {
+  if (!pomo.running) {
+    const mins = pomo.isBreak
+      ? (parseInt(document.getElementById("pomo-break-min").value, 10) || 10)
+      : (parseInt(document.getElementById("pomo-study-min").value, 10) || 50);
+    pomo.secondsLeft = mins * 60;
+    pomoActualizarUI();
+  }
+}
+
+function pomoToggle() {
+  if (pomo.running) {
+    clearInterval(pomo.interval);
+    pomo.running = false;
+  } else {
+    pomo.running = true;
+    pomo.interval = setInterval(function() {
+      pomo.secondsLeft--;
+      if (pomo.secondsLeft <= 0) {
+        emitirSonido();
+        pomoCambiarFase();
+      } else {
+        pomoActualizarUI();
+      }
+    }, 1000);
+  }
+  pomoActualizarUI();
+}
+
+function pomoReset() { clearInterval(pomo.interval); pomo.running = false; pomoActualizarConfig(); }
+
+function pomoCambiarFase() {
+  pomo.isBreak = !pomo.isBreak;
+  const mins = pomo.isBreak
+    ? (parseInt(document.getElementById("pomo-break-min").value, 10) || 10)
+    : (parseInt(document.getElementById("pomo-study-min").value, 10) || 50);
+  pomo.secondsLeft = mins * 60;
+  pomoActualizarUI();
+}
+
+// ==========================================
+// RENDER DEL PLAN Y STATS LATERALES
+// ==========================================
+
+function actualizarStatsSidebar() {
+  if (!planActual) planActual = generarPlan(config);
+  if (!planActual) {
+    document.getElementById("stat-progreso").textContent = "0.0 / 0 h";
+    document.getElementById("stat-bar").style.width = "0%";
+    document.getElementById("stat-dias").textContent = "0 días";
+    document.getElementById("stat-items").textContent = "0";
+    return;
+  }
+  let horasHechas = 0;
+  planActual.calendario.forEach(function(d) {
+    (d.bloques || []).forEach(function(b) { if (b.congelado || completed[b.bloque_id]) horasHechas += b.horas; });
+  });
+  const pct = planActual.horas_totales > 0 ? Math.min(100, (horasHechas / planActual.horas_totales) * 100) : 0;
+  document.getElementById("stat-progreso").textContent = horasHechas.toFixed(1) + " / " + planActual.horas_totales + " h";
+  document.getElementById("stat-bar").style.width = pct + "%";
+  document.getElementById("stat-dias").textContent = planActual.total_dias + " días";
+  document.getElementById("stat-items").textContent = planActual.total_items;
+}
+
+function generarYVer() { planActual = generarPlan(config); if (planActual) cambiarTab("cal"); }
+
+function cambiarTab(tab) {
+  tabActual = tab;
+  if (tab === "cal" || tab === "asig") {
+    planActual = generarPlan(config);
+    if (!planActual) { alert("Debes asignar horas disponibles en la semana."); return; }
+    renderPlan();
+  }
+  ["form", "cal", "asig"].forEach(function(t) {
+    document.getElementById("view-" + t).classList.toggle("hidden", t !== tab);
+    document.getElementById("tab-" + t).classList.toggle("primary", t === tab);
+  });
+}
+
+function toggleDone(id) {
+  completed[id] = !completed[id];
+  guardarProgreso();
+  renderPlan();
+}
+
+function resetProgreso() {
+  if (confirm("¿Reiniciar todas las casillas marcadas y el historial replanificado?")) {
+    completed = {};
+    localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+    config.historial_completado = [];
+    config.fecha_replanificacion = null;
+    guardarConfig();
+    planActual = generarPlan(config);
+    renderPlan();
+  }
+}
+
+function setFiltro(tipo) { filtroActual = tipo; renderPlan(); }
+
+function renderSelectEstadoUntis(clave, estadoActual) {
+  return '<select class="untis-sel" title="Asistencia a clase" onchange="cambiarEstadoUntis(\'' + escapeAttr(clave) + '\', this.value)">' +
+    '<option value="normal"' + (estadoActual === "normal" ? " selected" : "") + '>Asisto</option>' +
+    '<option value="sustituida"' + (estadoActual === "sustituida" ? " selected" : "") + '>Sustituir por estudio</option>' +
+    '<option value="cancelada"' + (estadoActual === "cancelada" ? " selected" : "") + '>Cancelada</option>' +
+  '</select>';
+}
+
+function renderPlan() {
+  actualizarStatsSidebar();
+  if (!planActual) return;
+
+  const tipos = new Set(["Todos"]);
+  planActual.asignaturas.forEach(function(a) { a.items.forEach(function(i) { tipos.add(i.tipo); }); });
+  const filtrosHTML = Array.from(tipos).map(function(t) {
+    return '<button class="sm ' + (filtroActual === t ? 'primary' : '') + '" onclick="setFiltro(\'' + escapeAttr(t) + '\')">' + escapeHtml(t) + '</button>';
+  }).join("");
+  document.getElementById("filters-cal").innerHTML = filtrosHTML;
+  document.getElementById("filters-asig").innerHTML = filtrosHTML;
+
+  const repBanner = document.getElementById("replan-banner");
+  if (config.fecha_replanificacion) {
+    repBanner.innerHTML = '<div class="info-box row-between"><span>🔄 Plan replanificado desde el <strong>' + config.fecha_replanificacion + '</strong>.</span><button class="sm" onclick="quitarReplanificacion()">Volver al original</button></div>';
+  } else { repBanner.innerHTML = ""; }
+
+  const warn = document.getElementById("warnings-container");
+  if (planActual.avisos_retraso.length > 0) {
+    warn.innerHTML = '<div class="warning-box"><strong>⚠️ Atención:</strong> ' + planActual.avisos_retraso.length + ' bloque(s) superan su fecha límite:<ul style="margin-top:6px;padding-left:20px;">' +
+      planActual.avisos_retraso.slice(0, 6).map(function(w) { return '<li>' + escapeHtml(w) + '</li>'; }).join("") + '</ul></div>';
+  } else { warn.innerHTML = ""; }
+
+  document.getElementById("calendario-container").innerHTML = planActual.calendario.map(function(dia) {
+    if (dia.motivo_libre) {
+      return '<div class="card" style="opacity:0.75;"><div class="row-between"><h3>' + dia.dia_semana + ' — ' + dia.fecha + '</h3><span class="badge">0 h — ' + escapeHtml(dia.motivo_libre) + '</span></div></div>';
+    }
+
+    const itemsTimeline = (dia.timeline || []).filter(function(el) {
+      if (el.tipo !== "estudio") return filtroActual === "Todos";
+      return filtroActual === "Todos" || el.data.tipo === filtroActual;
+    });
+    if (!itemsTimeline.length) return "";
+
+    const rowsHtml = itemsTimeline.map(function(el) {
+      if (el.tipo === "comida") {
+        const f = el.data;
+        const controlHora = f.editable
+          ? '<input type="time" class="untis-sel" title="Escribe la hora y pulsa Enter o haz clic fuera" value="' + f.inicio + '" onblur="if(this.value && this.value !== \'' + f.inicio + '\') cambiarHoraComidaDia(\'' + f.fecha + '\', this.value)" onkeydown="if(event.key===\'Enter\') this.blur()">' +
+            (f.esPersonalizada ? '<button class="sm" title="Volver a hora predeterminada" onclick="cambiarHoraComidaDia(\'' + f.fecha + '\', \'\')">↺</button>' : '')
+          : '<span class="badge badge-warn">Comida</span>';
+        return '<div class="task-wrap lunch-block"><div class="task-row"><div class="task-left"><span class="time-pill lunch-pill">' + f.inicio + ' – ' + f.finStr + '</span><span>🍽️ ' + escapeHtml(f.titulo) + '</span></div><div class="task-meta">' + controlHora + '</div></div></div>';
+      }
+      if (el.tipo === "siesta") {
+        const f = el.data;
+        return '<div class="task-wrap lunch-block" style="border-left-color:#38bdf8; background:rgba(56,189,248,0.08); color:#bae6fd;"><div class="task-row"><div class="task-left"><span class="time-pill">' + f.inicio + ' – ' + f.finStr + '</span><span>😴 ' + escapeHtml(f.titulo) + '</span></div><span class="badge">Siesta</span></div></div>';
+      }
+      if (el.tipo === "manual") {
+        const f = el.data;
+        return '<div class="task-wrap fixed-block"><div class="task-row"><div class="task-left"><span class="time-pill" style="color:var(--muted);background:rgba(148,163,184,0.12);">' + f.inicio + ' – ' + f.finStr + '</span><span>📌 ' + escapeHtml(f.titulo) + '</span></div><span class="badge">Bloque fijo</span></div></div>';
+      }
+      if (el.tipo === "untis") {
+        const f = el.data;
+        return '<div class="task-wrap untis-block"><div class="task-row"><div class="task-left"><span class="time-pill untis-pill">' + f.inicio + ' – ' + f.finStr + '</span><span>🏫 ' + escapeHtml(f.titulo) + '</span></div><div class="task-meta">' + renderSelectEstadoUntis(f.clave, "normal") + '</div></div></div>';
+      }
+      if (el.tipo === "untis_saltada") {
+        const cs = el.data;
+        const badgeEstado = cs.estado === "sustituida"
+          ? '<span class="badge badge-ok">Sustituida por estudio: ' + escapeHtml(cs.sustituidaPor || "") + '</span>'
+          : '<span class="badge badge-danger">Cancelada</span>';
+        return '<div class="task-wrap untis-skipped"><div class="task-row"><div class="task-left"><span class="time-pill" style="color:var(--muted);background:rgba(148,163,184,0.12);">' + cs.inicio + ' – ' + cs.finStr + '</span><span class="untis-name">🏫 ' + escapeHtml(cs.titulo) + '</span>' + badgeEstado + '</div><div class="task-meta">' + renderSelectEstadoUntis(cs.clave, cs.estado) + '</div></div></div>';
+      }
+
+      const b = el.data;
+      const isDone = b.congelado || !!completed[b.bloque_id];
+      return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + b.color + '">' +
+        '<div class="task-row">' +
+          '<div class="task-left">' +
+            '<input type="checkbox" ' + (isDone ? 'checked' : '') + (b.congelado ? ' disabled' : ' onchange="toggleDone(\'' + b.bloque_id + '\')"') + '>' +
+            (b.hora_inicio ? '<span class="time-pill">' + b.hora_inicio + ' – ' + b.hora_fin + '</span>' : '') +
+            '<div class="task-title"><strong>' + escapeHtml(b.asignatura) + '</strong>: ' + escapeHtml(b.titulo) + '</div>' +
+          '</div>' +
+          '<div class="task-meta">' +
+            '<span class="badge">' + escapeHtml(b.tipo) + '</span>' +
+            (b.pasa_hora_fin ? '<span class="badge badge-warn">Pasa hora fin</span>' : '') +
+            (b.retraso ? '<span class="badge badge-danger">Fuera de plazo</span>' : '') +
+            '<strong>' + b.horas + ' h</strong>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+
+    return '<div class="card"><div class="row-between" style="padding-bottom:8px;border-bottom:1px solid var(--border);"><h3>' + dia.dia_semana + ' — ' + dia.fecha + (dia.congelado ? ' <span class="badge badge-ok">Completado</span>' : '') + '</h3><span class="badge">' + dia.horas_totales + ' h estudio</span></div>' + rowsHtml + '</div>';
+  }).join("") || '<div class="card subtitle">No hay bloques para mostrar.</div>';
+
+  document.getElementById("asignaturas-view-container").innerHTML = planActual.asignaturas.map(function(asig) {
+    const items = asig.items.filter(function(i) { return filtroActual === "Todos" || i.tipo === filtroActual; });
+    if (!items.length) return "";
+    return '<div class="card"><div class="row-between" style="padding-bottom:8px;border-bottom:1px solid var(--border);"><h3 style="color:' + asig.color + '">' + escapeHtml(asig.nombre) + '</h3><div class="task-meta"><span>Examen: ' + asig.fecha_examen + '</span><span class="badge">' + asig.horas_totales + ' h totales</span></div></div>' +
+      items.map(function(item) {
+        const isDone = !!completed[item.id];
+        return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + asig.color + '">' +
+          '<div class="task-row">' +
+            '<div class="task-left"><input type="checkbox" ' + (isDone ? 'checked' : '') + ' onchange="toggleDone(\'' + item.id + '\')"><div class="task-title">' + escapeHtml(item.titulo) + '</div></div>' +
+            '<div class="task-meta"><span class="badge">' + escapeHtml(item.tipo) + '</span><span>Límite: ' + item.fecha_limite + '</span><strong>' + item.horas + ' h</strong></div>' +
+          '</div>' +
+        '</div>';
+      }).join("") + '</div>';
+  }).join("") || '<div class="card subtitle">No hay temas que coincidan con el filtro.</div>';
+}
+
+// ==========================================
+// EXPORTAR / IMPORTAR JSON Y HTML COMPLETO
+// ==========================================
+
+function exportarJSON() {
+  descargarArchivo("config_estudio.json", JSON.stringify(config, null, 2), "application/json");
+}
+
+function importarJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!parsed.asignaturas || !parsed.horas_por_dia) throw new Error("Formato inválido");
+      const untisPrevio = config.bloques_untis || [];
+      const untisEstadoPrevio = config.untis_estado || {};
+      const notasPrevias = config.notas_postit || [];
+      config = normalizarConfig(parsed);
+      if (!config.bloques_untis.length && untisPrevio.length) config.bloques_untis = untisPrevio;
+      if (!Object.keys(config.untis_estado).length && Object.keys(untisEstadoPrevio).length) config.untis_estado = untisEstadoPrevio;
+      if (!config.notas_postit.length && notasPrevias.length) config.notas_postit = notasPrevias;
+      guardarConfig();
+      renderFormulario();
+      renderPostits();
+      planActual = generarPlan(config);
+      actualizarStatsSidebar();
+      alert("Configuración cargada y sincronizada.");
+    } catch (err) {
+      alert("Error al leer el archivo JSON: " + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = "";
+}
+
+function descargarHTML() {
+  const payload = {
+    config: config,
+    completed: completed,
+    abrirEnPlan: true
+  };
+  const jsonStr = JSON.stringify(payload).replace(/<\//g, "<\\/");
+  let html = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  html = html.replace(
+    /<script id="embedded-data">[\s\S]*?<\/script>/,
+    '<script id="embedded-data">window.__EMBEDDED_DATA__ = ' + jsonStr + ';<\/script>'
+  );
+  descargarArchivo("plan_estudio.html", html, "text/html");
+}
+
+function descargarArchivo(nombre, contenido, tipo) {
+  const blob = new Blob([contenido], { type: tipo });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = nombre; a.click();
+  URL.revokeObjectURL(url);
+}
+
+function escapeHtml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function escapeAttr(str) { return escapeHtml(str).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+
+renderFormulario();
+renderPostits();
+pomoActualizarUI();
+actualizarStatsSidebar();
+if (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.abrirEnPlan) {
+  cambiarTab("cal");
+}
+sincronizarDesdeNube(false);
+</script>
+</body>
+</html>
