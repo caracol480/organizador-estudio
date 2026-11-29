@@ -1018,7 +1018,6 @@ function fusionarListasPorId(localArr, cloudArr, deletedMap) {
 function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, cloudDoneTs) {
   const delMap = limpiarTombstonesAntiguos(Object.assign({}, cloudCfg.deleted_ids || {}, localCfg.deleted_ids || {}));
 
-  // Fusionar casillas completadas (completed + completed_ts)
   const mergedDone = {};
   const mergedDoneTs = {};
   const todasClavesDone = new Set([
@@ -1040,7 +1039,6 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
     }
   });
 
-  // Fusionar asignaturas y sus subtareas por ID
   const mapaAsig = new Map();
   (cloudCfg.asignaturas || []).forEach(function(a) {
     if (a && a.id && !delMap[a.id]) mapaAsig.set(a.id, a);
@@ -1058,7 +1056,6 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
     }
   });
 
-  // Fusionar mapas clave->valor con timestamps (untis_estado y comida_por_fecha)
   function fusionarMapaTs(lObj, lTs, cObj, cTs) {
     const out = {}, outTs = {};
     const keys = new Set([...Object.keys(cObj || {}), ...Object.keys(lObj || {}), ...Object.keys(cTs || {}), ...Object.keys(lTs || {})]);
@@ -1123,7 +1120,6 @@ async function subirANube() {
 
   subiendoEnCurso = true;
   try {
-    // Comprobar si la nube recibió cambios desde otro dispositivo antes de escribir
     const checkRes = await fetch(FIREBASE_URL + "?t=" + Date.now());
     if (checkRes.ok) {
       const cloudData = await checkRes.json();
@@ -1185,7 +1181,6 @@ function refrescarVistasTrasSync() {
 
 async function sincronizarDesdeNube(manual) {
   if (!FIREBASE_URL) return;
-  // Si hay una edición local recién hecha o subiendo, no pisar con datos antiguos
   if (!manual && (syncTimer || subiendoEnCurso || (Date.now() - ultimoCambioLocal < 3000))) return;
 
   if (manual) setSyncUI("busy", "☁️ Sincronizando...");
@@ -1194,7 +1189,6 @@ async function sincronizarDesdeNube(manual) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
 
-    // Volver a comprobar que el usuario no editó nada mientras viajaba la petición
     if (!manual && (syncTimer || subiendoEnCurso || (Date.now() - ultimoCambioLocal < 3000))) return;
 
     if (data && data.config) {
@@ -1230,7 +1224,6 @@ async function sincronizarDesdeNube(manual) {
   }
 }
 
-// Sincronización ligera cada 6 segundos sin interrumpir si estás escribiendo
 setInterval(function() {
   if (!FIREBASE_URL || syncTimer || subiendoEnCurso || document.visibilityState !== "visible") return;
   if (Date.now() - ultimoCambioLocal < 3000) return;
@@ -1953,10 +1946,12 @@ function generarPlan(cfg) {
   const modo = cfg.modo_reparto || "intercalado";
 
   const horasHechasPorClave = {};
+  const frozenIds = new Set();
   (cfg.historial_completado || []).forEach(function(diaH) {
     (diaH.bloques || []).forEach(function(b) {
       const k = claveItem(b.asignatura, limpiarTituloParte(b.titulo));
       b.item_key = k;
+      if (b.bloque_id) frozenIds.add(b.bloque_id);
       horasHechasPorClave[k] = Number(((horasHechasPorClave[k] || 0) + b.horas).toFixed(2));
     });
   });
@@ -2004,10 +1999,16 @@ function generarPlan(cfg) {
       let restante = Number(Math.max(0, item.horas - (horasHechasPorClave[item.item_key] || 0)).toFixed(2));
       if (restante <= 0.01) continue;
       let parte = 1;
+      let idParte = 1;
       const totalPartes = Math.ceil(restante / maxBloque);
       while (restante > 0.001) {
         const dur = Number(Math.min(restante, maxBloque).toFixed(2));
-        const bloqueId = item.id + "_p" + parte;
+        let bloqueId = item.id + "_p" + idParte;
+        while (frozenIds.has(bloqueId)) {
+          idParte++;
+          bloqueId = item.id + "_p" + idParte;
+        }
+        frozenIds.add(bloqueId);
         if (completed[item.item_key] && completed[bloqueId] === undefined && !completedTs[bloqueId]) {
           completed[bloqueId] = true;
         }
@@ -2019,6 +2020,7 @@ function generarPlan(cfg) {
         });
         restante = Number((restante - dur).toFixed(2));
         parte++;
+        idParte++;
       }
     }
 
@@ -2266,7 +2268,48 @@ function obtenerBloquesDeItem(itemKey) {
   return res;
 }
 
+function quitarDeHistorialCongelado(debeQuitar) {
+  if (!Array.isArray(config.historial_completado) || !config.historial_completado.length) return false;
+  let cambiado = false;
+  const nuevoHistorial = [];
+  config.historial_completado.forEach(function(dia) {
+    const restantes = (dia.bloques || []).filter(function(b) {
+      if (debeQuitar(b)) {
+        cambiado = true;
+        marcarEstadoClave(b.bloque_id, false);
+        return false;
+      }
+      return true;
+    });
+    if (restantes.length > 0) {
+      const hSum = restantes.reduce(function(a, b) { return a + b.horas; }, 0);
+      nuevoHistorial.push(Object.assign({}, dia, {
+        horas_totales: Number(hSum.toFixed(2)),
+        bloques: restantes,
+        timeline: restantes.map(function(b) { return { tipo: "estudio", sortMin: b._iniMin || 0, data: b }; })
+      }));
+    }
+  });
+  if (cambiado) {
+    config.historial_completado = nuevoHistorial;
+    config._general_ts = Date.now();
+  }
+  return cambiado;
+}
+
 function toggleBloqueDone(bloqueId, itemKey) {
+  const quitadoDeHistorial = quitarDeHistorialCongelado(function(b) {
+    return b.bloque_id === bloqueId;
+  });
+
+  if (quitadoDeHistorial) {
+    if (itemKey) marcarEstadoClave(itemKey, false);
+    planActual = generarPlan(config);
+    guardarProgreso();
+    renderPlan();
+    return;
+  }
+
   const nuevoEstado = !completed[bloqueId];
   marcarEstadoClave(bloqueId, nuevoEstado);
 
@@ -2293,9 +2336,17 @@ function toggleItemDone(itemKey) {
   const nuevoEstado = !estaHecho;
   marcarEstadoClave(itemKey, nuevoEstado);
 
-  bloques.forEach(function(b) {
-    if (!b.congelado) marcarEstadoClave(b.bloque_id, nuevoEstado);
-  });
+  if (!nuevoEstado) {
+    const quitado = quitarDeHistorialCongelado(function(b) {
+      return (b.item_key || claveItem(b.asignatura, b.titulo_base || limpiarTituloParte(b.titulo))) === itemKey;
+    });
+    bloques.forEach(function(b) { marcarEstadoClave(b.bloque_id, false); });
+    if (quitado) planActual = generarPlan(config);
+  } else {
+    bloques.forEach(function(b) {
+      if (!b.congelado) marcarEstadoClave(b.bloque_id, true);
+    });
+  }
 
   guardarProgreso();
   renderPlan();
@@ -2421,7 +2472,7 @@ function renderPlan() {
       return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + f.color + '">' +
         '<div class="task-row">' +
           '<div class="task-left">' +
-            '<input type="checkbox" ' + (isDone ? 'checked' : '') + (f.congelado ? ' disabled' : ' onchange="toggleBloqueDone(\'' + escapeAttr(f.bloque_id) + '\', \'' + escapeAttr(itemKey) + '\')"') + '>' +
+            '<input type="checkbox" ' + (isDone ? 'checked' : '') + ' onchange="toggleBloqueDone(\'' + escapeAttr(f.bloque_id) + '\', \'' + escapeAttr(itemKey) + '\')">' +
             (f.hora_inicio ? '<span class="time-pill">' + f.hora_inicio + ' – ' + f.hora_fin + '</span>' : '') +
             '<div class="task-title"><strong>' + escapeHtml(f.asignatura) + '</strong>: ' + escapeHtml(f.titulo) + '</div>' +
           '</div>' +
@@ -2444,7 +2495,6 @@ function renderPlan() {
     return '<div class="card"><div class="row-between" style="padding-bottom:8px;border-bottom:1px solid var(--border);"><h3 style="color:' + asig.color + '">' + escapeHtml(asig.nombre) + '</h3><div class="task-meta"><span>Examen: ' + asig.fecha_examen + '</span><span class="badge">' + asig.horas_totales + ' h totales</span></div></div>' +
       items.map(function(item) {
         const bloques = obtenerBloquesDeItem(item.item_key);
-        const todosCongelados = bloques.length > 0 && bloques.every(function(b) { return !!b.congelado; });
         const isDone = bloques.length > 0
           ? bloques.every(function(b) { return b.congelado || !!completed[b.bloque_id]; })
           : !!completed[item.item_key];
@@ -2456,7 +2506,7 @@ function renderPlan() {
         return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + asig.color + '">' +
           '<div class="task-row">' +
             '<div class="task-left">' +
-              '<input type="checkbox" ' + (isDone ? 'checked' : '') + (todosCongelados ? ' disabled' : ' onchange="toggleItemDone(\'' + escapeAttr(item.item_key) + '\')"') + '>' +
+              '<input type="checkbox" ' + (isDone ? 'checked' : '') + ' onchange="toggleItemDone(\'' + escapeAttr(item.item_key) + '\')">' +
               '<div class="task-title">' + escapeHtml(item.titulo) + '</div>' +
             '</div>' +
             '<div class="task-meta">' +
