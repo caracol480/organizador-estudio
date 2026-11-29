@@ -96,7 +96,7 @@
     .inline-item, .fixed-item, .exc-item { grid-template-columns: 1fr 1fr; }
   }
 
-  /* Lateral izquierdo (Pomodoro + Stats + Frases + Carrusel Fotos) */
+  /* Lateral izquierdo */
   .left-sidebar {
     position: sticky; top: 14px;
     max-height: calc(100vh - 28px);
@@ -131,7 +131,7 @@
   }
   .quote-author { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: right; }
 
-  /* Carrusel de fotos sin límite */
+  /* Carrusel de fotos */
   .photo-card {
     background: var(--card); border: 1px solid var(--border); border-radius: 12px;
     padding: 12px; display: flex; flex-direction: column; gap: 8px;
@@ -145,15 +145,9 @@
     display: flex; width: 100%; height: 100%;
     transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1);
   }
-  .photo-slide {
-    flex: 0 0 100%; width: 100%; height: 100%;
-  }
-  .photo-slide img {
-    width: 100%; height: 100%; object-fit: cover; display: block;
-  }
-  .photo-empty {
-    text-align: center; padding: 14px; color: var(--muted); font-size: 0.8rem; cursor: pointer;
-  }
+  .photo-slide { flex: 0 0 100%; width: 100%; height: 100%; }
+  .photo-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .photo-empty { text-align: center; padding: 14px; color: var(--muted); font-size: 0.8rem; cursor: pointer; }
   .photo-nav {
     position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
     background: rgba(255, 255, 255, 0.88); color: var(--text);
@@ -309,7 +303,7 @@
 <header>
   <div>
     <h1>📚 Organizador de Estudio Pro</h1>
-    <div class="subtitle">Sincronizado automáticamente cada minuto entre PC y móvil · Untis, comida/siesta, Pomodoro y notas.</div>
+    <div class="subtitle">Sincronizado en tiempo real entre PC y móvil · Untis, comida/siesta, Pomodoro y notas.</div>
   </div>
   <div class="btn-group">
     <button id="sync-btn" class="sync-busy" onclick="sincronizarDesdeNube(true)" title="Traer últimos cambios de la nube">☁️ Conectando...</button>
@@ -513,7 +507,9 @@ let FIREBASE_URL = "";
 
 const STORAGE_CONFIG = "organizador_estudio_config_v3";
 const STORAGE_DONE = "organizador_estudio_done_v3";
+const STORAGE_DONE_TS = "organizador_estudio_done_ts_v1";
 const STORAGE_AUTH = "organizador_estudio_clave_v2";
+const STORAGE_FRASES_COLA = "organizador_estudio_frases_cola_v1";
 
 const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const TIPOS_TAREA = ["Seminario", "Ejercicios", "Examen Prácticas", "Trabajo / Informe", "Repaso", "Otro"];
@@ -521,26 +517,29 @@ const COLORES_DEFECTO = ["#f472b6", "#c084fc", "#60a5fa", "#34d399", "#fbbf24", 
 const PRIORIDAD_PESO = { alta: 0, media: 1, baja: 2 };
 
 let config = cargarConfigInicial();
-let completed = (function() {
-  try {
-    const saved = localStorage.getItem(STORAGE_DONE);
-    if (saved) return JSON.parse(saved);
-  } catch (e) {}
-  return (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.completed) || {};
-})();
+let completed = cargarJSONLocal(STORAGE_DONE, (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.completed) || {});
+let completedTs = cargarJSONLocal(STORAGE_DONE_TS, {});
+
 let filtroActual = "Todos";
 let tabActual = "form";
 let planActual = null;
 let topZIndex = 10;
+
 let syncTimer = null;
+let subiendoEnCurso = false;
+let ultimoCambioLocal = 0;
 let ultimaSyncRemota = 0;
 
-// ==========================================
-// FRASES MOTIVADORAS DE ESTUDIO
-// ==========================================
+function cargarJSONLocal(clave, defecto) {
+  try {
+    const saved = localStorage.getItem(clave);
+    if (saved) return JSON.parse(saved);
+  } catch (e) {}
+  return defecto;
+}
 
 // ==========================================
-// FRASES MOTIVADORAS DE ESTUDIO (50 + SIN REPETICIÓN)
+// 250 FRASES MOTIVADORAS (SIN REPETICIÓN)
 // ==========================================
 
 const FRASES_MOTIVACION = [
@@ -796,27 +795,20 @@ const FRASES_MOTIVACION = [
   { texto: "Todo esfuerzo tiene su recompensa; sigue adelante y ve a por todas.", autor: "Éxito" }
 ];
 
-const STORAGE_FRASES_COLA = "organizador_estudio_frases_cola_v1";
 let ultimaFraseMostrada = -1;
 
 function obtenerSiguienteIndiceFrase() {
-  let cola = [];
-  try {
-    cola = JSON.parse(localStorage.getItem(STORAGE_FRASES_COLA) || "[]");
-  } catch (e) {}
-
-  if (!Array.isArray(cola) || cola.length === 0) {
+  let cola = cargarJSONLocal(STORAGE_FRASES_COLA, []);
+  if (!Array.isArray(cola) || cola.length === 0 || cola.some(function(i) { return i >= FRASES_MOTIVACION.length; })) {
     cola = FRASES_MOTIVACION.map(function(_, i) { return i; });
     for (let i = cola.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       const tmp = cola[i]; cola[i] = cola[j]; cola[j] = tmp;
     }
     if (cola.length > 1 && cola[0] === ultimaFraseMostrada) {
-      const first = cola.shift();
-      cola.push(first);
+      cola.push(cola.shift());
     }
   }
-
   const siguiente = cola.shift();
   ultimaFraseMostrada = siguiente;
   try { localStorage.setItem(STORAGE_FRASES_COLA, JSON.stringify(cola)); } catch (e) {}
@@ -824,8 +816,7 @@ function obtenerSiguienteIndiceFrase() {
 }
 
 function renderFrase() {
-  const idx = obtenerSiguienteIndiceFrase();
-  const f = FRASES_MOTIVACION[idx];
+  const f = FRASES_MOTIVACION[obtenerSiguienteIndiceFrase()];
   const txtEl = document.getElementById("quote-text");
   const autEl = document.getElementById("quote-author");
   if (!txtEl) return;
@@ -837,11 +828,8 @@ function renderFrase() {
   }, 150);
 }
 
-function siguienteFrase() {
-  renderFrase();
-}
-
-setInterval(siguienteFrase, 60000); // Cambia cada 2 minutos (120000 ms)
+function siguienteFrase() { renderFrase(); }
+setInterval(siguienteFrase, 120000);
 
 // ==========================================
 // CARRUSEL DE FOTOS SIN LÍMITE (4 SEGUNDOS)
@@ -879,7 +867,11 @@ async function subirFotosPanel(event) {
   if (!files.length) return;
 
   try {
-    const nuevas = await Promise.all(files.map(comprimirImagen));
+    const nuevas = await Promise.all(files.map(function(f, i) {
+      return comprimirImagen(f).then(function(src) {
+        return { id: "foto_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 6), src: src };
+      });
+    }));
     const previas = (config.fotos_panel || []).slice();
     config.fotos_panel = previas.concat(nuevas);
 
@@ -892,6 +884,7 @@ async function subirFotosPanel(event) {
     }
 
     indiceFoto = config.fotos_panel.length - 1;
+    marcarCambioLocal();
     programarSubidaNube();
     renderFotoPanel();
   } catch (err) {
@@ -910,8 +903,7 @@ function actualizarPosicionCarrusel() {
   const counter = document.getElementById("photo-counter");
   if (counter) counter.textContent = (indiceFoto + 1) + " / " + fotos.length;
 
-  const dots = document.querySelectorAll("#photo-dots .photo-dot");
-  dots.forEach(function(d, idx) {
+  document.querySelectorAll("#photo-dots .photo-dot").forEach(function(d, idx) {
     d.classList.toggle("active", idx === indiceFoto);
   });
 }
@@ -930,6 +922,8 @@ function irAFotoPanel(idx) {
 
 function eliminarFotoActual() {
   if (!config.fotos_panel || !config.fotos_panel.length) return;
+  const foto = config.fotos_panel[indiceFoto];
+  if (foto && foto.id) registrarBorrado(foto.id);
   config.fotos_panel.splice(indiceFoto, 1);
   if (indiceFoto >= config.fotos_panel.length) indiceFoto = Math.max(0, config.fotos_panel.length - 1);
   guardarConfig();
@@ -953,7 +947,8 @@ function renderFotoPanel() {
 
   if (indiceFoto >= fotos.length) indiceFoto = 0;
 
-  const slidesHtml = fotos.map(function(src) {
+  const slidesHtml = fotos.map(function(item) {
+    const src = typeof item === "string" ? item : item.src;
     return '<div class="photo-slide"><img src="' + src + '" alt="Foto personal"></div>';
   }).join("");
 
@@ -982,8 +977,126 @@ setInterval(function() {
 }, 4000);
 
 // ==========================================
-// SINCRONIZACIÓN CON FIREBASE (CADA 1 MINUTO)
+// SINCRONIZACIÓN SIN CONFLICTOS CON FIREBASE
 // ==========================================
+
+function marcarCambioLocal() {
+  ultimoCambioLocal = Date.now();
+}
+
+function registrarBorrado(id) {
+  if (!id) return;
+  if (!config.deleted_ids || typeof config.deleted_ids !== "object") config.deleted_ids = {};
+  config.deleted_ids[id] = Date.now();
+}
+
+function limpiarTombstonesAntiguos(delMap) {
+  const limite = Date.now() - 14 * 86400000;
+  const limpio = {};
+  Object.keys(delMap || {}).forEach(function(k) {
+    if (delMap[k] > limite) limpio[k] = delMap[k];
+  });
+  return limpio;
+}
+
+function fusionarListasPorId(localArr, cloudArr, deletedMap) {
+  const mapa = new Map();
+  (cloudArr || []).forEach(function(item) {
+    if (item && item.id && !deletedMap[item.id]) mapa.set(item.id, item);
+  });
+  (localArr || []).forEach(function(item) {
+    if (item && item.id && !deletedMap[item.id]) {
+      const previo = mapa.get(item.id);
+      if (!previo || (item._ts || 0) >= (previo._ts || 0)) {
+        mapa.set(item.id, item);
+      }
+    }
+  });
+  return Array.from(mapa.values());
+}
+
+function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, cloudDoneTs) {
+  const delMap = limpiarTombstonesAntiguos(Object.assign({}, cloudCfg.deleted_ids || {}, localCfg.deleted_ids || {}));
+
+  // Fusionar casillas completadas (completed + completed_ts)
+  const mergedDone = {};
+  const mergedDoneTs = {};
+  const todasClavesDone = new Set([
+    ...Object.keys(cloudDone || {}),
+    ...Object.keys(localDone || {}),
+    ...Object.keys(cloudDoneTs || {}),
+    ...Object.keys(localDoneTs || {})
+  ]);
+
+  todasClavesDone.forEach(function(k) {
+    const tsCloud = (cloudDoneTs && cloudDoneTs[k]) || (cloudDone && cloudDone[k] ? 1 : 0);
+    const tsLocal = (localDoneTs && localDoneTs[k]) || (localDone && localDone[k] ? 1 : 0);
+    if (tsLocal >= tsCloud) {
+      if (localDone && localDone[k]) mergedDone[k] = true;
+      if (tsLocal > 0) mergedDoneTs[k] = tsLocal;
+    } else {
+      if (cloudDone && cloudDone[k]) mergedDone[k] = true;
+      if (tsCloud > 0) mergedDoneTs[k] = tsCloud;
+    }
+  });
+
+  // Fusionar asignaturas y sus subtareas por ID
+  const mapaAsig = new Map();
+  (cloudCfg.asignaturas || []).forEach(function(a) {
+    if (a && a.id && !delMap[a.id]) mapaAsig.set(a.id, a);
+  });
+  (localCfg.asignaturas || []).forEach(function(a) {
+    if (a && a.id && !delMap[a.id]) {
+      const prev = mapaAsig.get(a.id);
+      if (!prev) {
+        mapaAsig.set(a.id, a);
+      } else {
+        const base = (a._ts || 0) >= (prev._ts || 0) ? Object.assign({}, a) : Object.assign({}, prev);
+        base.tareas = fusionarListasPorId(a.tareas, prev.tareas, delMap);
+        mapaAsig.set(a.id, base);
+      }
+    }
+  });
+
+  // Fusionar mapas clave->valor con timestamps (untis_estado y comida_por_fecha)
+  function fusionarMapaTs(lObj, lTs, cObj, cTs) {
+    const out = {}, outTs = {};
+    const keys = new Set([...Object.keys(cObj || {}), ...Object.keys(lObj || {}), ...Object.keys(cTs || {}), ...Object.keys(lTs || {})]);
+    keys.forEach(function(k) {
+      const tc = (cTs && cTs[k]) || 0;
+      const tl = (lTs && lTs[k]) || 0;
+      if (tl >= tc) {
+        if (lObj && lObj[k] !== undefined) out[k] = lObj[k];
+        if (tl > 0) outTs[k] = tl;
+      } else {
+        if (cObj && cObj[k] !== undefined) out[k] = cObj[k];
+        if (tc > 0) outTs[k] = tc;
+      }
+    });
+    return { obj: out, ts: outTs };
+  }
+
+  const untisMerged = fusionarMapaTs(localCfg.untis_estado, localCfg.untis_estado_ts, cloudCfg.untis_estado, cloudCfg.untis_estado_ts);
+  const comidaMerged = fusionarMapaTs(localCfg.comida_por_fecha, localCfg.comida_ts, cloudCfg.comida_por_fecha, cloudCfg.comida_ts);
+
+  const baseCfg = (localCfg._general_ts || 0) >= (cloudCfg._general_ts || 0) ? Object.assign({}, localCfg) : Object.assign({}, cloudCfg);
+  baseCfg.deleted_ids = delMap;
+  baseCfg.asignaturas = Array.from(mapaAsig.values());
+  baseCfg.notas_postit = fusionarListasPorId(localCfg.notas_postit, cloudCfg.notas_postit, delMap);
+  baseCfg.bloques_fijos = fusionarListasPorId(localCfg.bloques_fijos, cloudCfg.bloques_fijos, delMap);
+  baseCfg.excepciones_fecha = fusionarListasPorId(localCfg.excepciones_fecha, cloudCfg.excepciones_fecha, delMap);
+  baseCfg.fotos_panel = fusionarListasPorId(localCfg.fotos_panel, cloudCfg.fotos_panel, delMap);
+  baseCfg.untis_estado = untisMerged.obj;
+  baseCfg.untis_estado_ts = untisMerged.ts;
+  baseCfg.comida_por_fecha = comidaMerged.obj;
+  baseCfg.comida_ts = comidaMerged.ts;
+
+  return {
+    config: normalizarConfig(baseCfg),
+    completed: mergedDone,
+    completed_ts: mergedDoneTs
+  };
+}
 
 function setSyncUI(estado, texto) {
   const btn = document.getElementById("sync-btn");
@@ -997,54 +1110,113 @@ function programarSubidaNube() {
   if (!FIREBASE_URL) return;
   setSyncUI("busy", "☁️ Guardando...");
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(subirANube, 550);
+  syncTimer = setTimeout(subirANube, 450);
 }
 
 async function subirANube() {
   syncTimer = null;
   if (!FIREBASE_URL) return;
+  if (subiendoEnCurso) {
+    programarSubidaNube();
+    return;
+  }
+
+  subiendoEnCurso = true;
   try {
-    const payload = { updatedAt: Date.now(), config: config, completed: completed };
+    // Comprobar si la nube recibió cambios desde otro dispositivo antes de escribir
+    const checkRes = await fetch(FIREBASE_URL + "?t=" + Date.now());
+    if (checkRes.ok) {
+      const cloudData = await checkRes.json();
+      if (cloudData && cloudData.config && cloudData.updatedAt && cloudData.updatedAt > ultimaSyncRemota) {
+        const fusionado = fusionarEstados(
+          config,
+          normalizarConfig(cloudData.config),
+          completed,
+          completedTs,
+          cloudData.completed || {},
+          cloudData.completed_ts || {}
+        );
+        config = fusionado.config;
+        completed = fusionado.completed;
+        completedTs = fusionado.completed_ts;
+        persistirLocal();
+        refrescarVistasTrasSync();
+      }
+    }
+
+    const ahora = Date.now();
+    const payload = {
+      updatedAt: ahora,
+      config: config,
+      completed: completed,
+      completed_ts: completedTs
+    };
     const res = await fetch(FIREBASE_URL, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    ultimaSyncRemota = payload.updatedAt;
+    ultimaSyncRemota = ahora;
     setSyncUI("ok", "☁️ Sincronizado");
   } catch (err) {
     setSyncUI("err", "⚠️ Sin sincronizar");
+  } finally {
+    subiendoEnCurso = false;
   }
+}
+
+function persistirLocal() {
+  try {
+    localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+    localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+    localStorage.setItem(STORAGE_DONE_TS, JSON.stringify(completedTs));
+  } catch (e) {}
+}
+
+function refrescarVistasTrasSync() {
+  renderFormulario();
+  renderPostits();
+  renderFotoPanel();
+  planActual = generarPlan(config);
+  if (tabActual === "cal" || tabActual === "asig") renderPlan();
+  else actualizarStatsSidebar();
 }
 
 async function sincronizarDesdeNube(manual) {
   if (!FIREBASE_URL) return;
+  // Si hay una edición local recién hecha o subiendo, no pisar con datos antiguos
+  if (!manual && (syncTimer || subiendoEnCurso || (Date.now() - ultimoCambioLocal < 3000))) return;
+
   if (manual) setSyncUI("busy", "☁️ Sincronizando...");
   try {
     const res = await fetch(FIREBASE_URL + "?t=" + Date.now());
     if (!res.ok) throw new Error("HTTP " + res.status);
     const data = await res.json();
 
+    // Volver a comprobar que el usuario no editó nada mientras viajaba la petición
+    if (!manual && (syncTimer || subiendoEnCurso || (Date.now() - ultimoCambioLocal < 3000))) return;
+
     if (data && data.config) {
       if (manual || !ultimaSyncRemota || (data.updatedAt && data.updatedAt > ultimaSyncRemota)) {
-        config = normalizarConfig(data.config);
-        completed = data.completed || {};
+        const fusionado = fusionarEstados(
+          config,
+          normalizarConfig(data.config),
+          completed,
+          completedTs,
+          data.completed || {},
+          data.completed_ts || {}
+        );
+        config = fusionado.config;
+        completed = fusionado.completed;
+        completedTs = fusionado.completed_ts;
         ultimaSyncRemota = data.updatedAt || Date.now();
-        try {
-          localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
-          localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
-        } catch (e) {}
-        renderFormulario();
-        renderPostits();
-        renderFotoPanel();
-        planActual = generarPlan(config);
-        if (tabActual === "cal" || tabActual === "asig") renderPlan();
-        else actualizarStatsSidebar();
+        persistirLocal();
+        refrescarVistasTrasSync();
       }
-      const hora = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+      const hora = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
       const btn = document.getElementById("sync-btn");
-      if (btn) btn.title = "Última comprobación: " + hora + " (se actualiza cada minuto)";
+      if (btn) btn.title = "Última sincronización: " + hora;
       setSyncUI("ok", "☁️ Sincronizado");
     } else {
       if (config.asignaturas.length || config.bloques_untis.length || config.notas_postit.length || config.fotos_panel.length) {
@@ -1058,16 +1230,17 @@ async function sincronizarDesdeNube(manual) {
   }
 }
 
-// Comprobación automática cada 60 segundos sin interrumpir si estás escribiendo
+// Sincronización ligera cada 6 segundos sin interrumpir si estás escribiendo
 setInterval(function() {
-  if (!FIREBASE_URL || syncTimer || document.visibilityState !== "visible") return;
+  if (!FIREBASE_URL || syncTimer || subiendoEnCurso || document.visibilityState !== "visible") return;
+  if (Date.now() - ultimoCambioLocal < 3000) return;
   const tag = document.activeElement && document.activeElement.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   sincronizarDesdeNube(false);
-}, 60000);
+}, 6000);
 
 document.addEventListener("visibilitychange", function() {
-  if (document.visibilityState === "visible" && !syncTimer && FIREBASE_URL) {
+  if (document.visibilityState === "visible" && FIREBASE_URL) {
     sincronizarDesdeNube(false);
   }
 });
@@ -1098,9 +1271,10 @@ function aHHMM(mins) {
   const m = ((mins % 1440) + 1440) % 1440;
   return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 }
-function claveItem(asig, tituloBase) { return asig + "||" + tituloBase; }
+function claveItem(asig, tituloBase) { return String(asig || "").trim() + "||" + String(tituloBase || "").trim(); }
 function limpiarTituloParte(titulo) { return String(titulo || "").replace(/\s*\(Parte \d+\/\d+\)$/, ""); }
 function claveClaseUntis(u) { return u.fecha + "|" + u.inicio + "|" + u.fin + "|" + u.titulo; }
+function generarId(prefijo) { return prefijo + "_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6); }
 
 function limpiarNombreUntis(titulo) {
   if (!titulo) return "Clase";
@@ -1131,13 +1305,28 @@ function normalizarConfig(c) {
   if (!Array.isArray(c.bloques_fijos)) c.bloques_fijos = [];
   if (!Array.isArray(c.bloques_untis)) c.bloques_untis = [];
   if (!c.untis_estado || typeof c.untis_estado !== "object") c.untis_estado = {};
+  if (!c.untis_estado_ts || typeof c.untis_estado_ts !== "object") c.untis_estado_ts = {};
   if (!c.comida_por_fecha || typeof c.comida_por_fecha !== "object") c.comida_por_fecha = {};
+  if (!c.comida_ts || typeof c.comida_ts !== "object") c.comida_ts = {};
+  if (!c.deleted_ids || typeof c.deleted_ids !== "object") c.deleted_ids = {};
   if (!Array.isArray(c.excepciones_fecha)) c.excepciones_fecha = [];
   if (!Array.isArray(c.asignaturas)) c.asignaturas = [];
   if (!Array.isArray(c.historial_completado)) c.historial_completado = [];
   if (!Array.isArray(c.notas_postit)) c.notas_postit = [];
   if (!Array.isArray(c.fotos_panel)) c.fotos_panel = [];
+
+  c.bloques_fijos.forEach(function(bf, idx) { if (!bf.id) bf.id = "bf_legacy_" + idx; });
+  c.excepciones_fecha.forEach(function(ex, idx) { if (!ex.id) ex.id = "ex_legacy_" + idx; });
+  c.asignaturas.forEach(function(a, aIdx) {
+    if (!a.id) a.id = "asig_legacy_" + aIdx + "_" + (a.nombre || "");
+    if (!Array.isArray(a.tareas)) a.tareas = [];
+    a.tareas.forEach(function(t, tIdx) { if (!t.id) t.id = a.id + "_t_" + tIdx; });
+  });
+  c.fotos_panel = c.fotos_panel.map(function(f, idx) {
+    return typeof f === "string" ? { id: "foto_legacy_" + idx, src: f } : f;
+  });
   c.notas_postit.forEach(function(n, idx) {
+    if (!n.id) n.id = "nota_legacy_" + idx;
     if (typeof n.x !== "number") n.x = 16 + (idx % 2) * 240;
     if (typeof n.y !== "number") n.y = 16 + Math.floor(idx / 2) * 155;
   });
@@ -1156,6 +1345,7 @@ function cargarConfigInicial() {
 }
 
 function guardarConfig() {
+  marcarCambioLocal();
   try {
     localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
   } catch (e) {
@@ -1163,17 +1353,27 @@ function guardarConfig() {
   }
   programarSubidaNube();
 }
+
 function guardarProgreso() {
-  try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
+  marcarCambioLocal();
+  persistirLocal();
   programarSubidaNube();
+}
+
+function marcarEstadoClave(clave, valor) {
+  if (valor) completed[clave] = true;
+  else delete completed[clave];
+  completedTs[clave] = Date.now();
 }
 
 function resetTodo() {
   if (confirm("¿Borrar toda la configuración, horario Untis, progreso, fotos y post-its (también en la nube)?")) {
     localStorage.removeItem(STORAGE_CONFIG);
     localStorage.removeItem(STORAGE_DONE);
+    localStorage.removeItem(STORAGE_DONE_TS);
     config = normalizarConfig({});
     completed = {};
+    completedTs = {};
     guardarConfig();
     renderFormulario();
     renderPostits();
@@ -1190,6 +1390,7 @@ function resetTodo() {
 function cambiarEstadoUntis(clave, nuevoEstado) {
   if (nuevoEstado === "normal") delete config.untis_estado[clave];
   else config.untis_estado[clave] = nuevoEstado;
+  config.untis_estado_ts[clave] = Date.now();
   guardarConfig();
   planActual = generarPlan(config);
   renderPlan();
@@ -1198,6 +1399,7 @@ function cambiarEstadoUntis(clave, nuevoEstado) {
 function cambiarHoraComidaDia(fechaStr, nuevaHora) {
   if (!nuevaHora || nuevaHora === config.hora_comida_libre) delete config.comida_por_fecha[fechaStr];
   else config.comida_por_fecha[fechaStr] = nuevaHora;
+  config.comida_ts[fechaStr] = Date.now();
   guardarConfig();
   planActual = generarPlan(config);
   renderPlan();
@@ -1262,7 +1464,8 @@ function guardarNuevaNota() {
   const canvasW = document.getElementById("postits-canvas").clientWidth || 480;
   const cols = Math.max(1, Math.floor((canvasW - 16) / 240));
   config.notas_postit.push({
-    id: "nota_" + Date.now(), asignatura: nombreAsig, color: colorAsig, destino: destino, texto: texto,
+    id: generarId("nota"), _ts: Date.now(),
+    asignatura: nombreAsig, color: colorAsig, destino: destino, texto: texto,
     x: 14 + (idx % cols) * 240, y: 14 + Math.floor(idx / cols) * 150
   });
   guardarConfig();
@@ -1272,6 +1475,7 @@ function guardarNuevaNota() {
 }
 
 function eliminarNota(id) {
+  registrarBorrado(id);
   config.notas_postit = config.notas_postit.filter(function(n) { return n.id !== id; });
   guardarConfig();
   renderPostits();
@@ -1321,6 +1525,7 @@ function iniciarArrastrePostit(e) {
     el.removeEventListener("pointerup", onUp);
     el.removeEventListener("pointercancel", onUp);
     try { el.releasePointerCapture(ev.pointerId); } catch (err) {}
+    nota._ts = Date.now();
     guardarConfig();
   }
   el.addEventListener("pointermove", onMove);
@@ -1346,6 +1551,7 @@ function importarUntis(event) {
       if (!limpias.length) throw new Error("No se encontraron clases válidas.");
       limpias.sort(function(a, b) { return a.fecha !== b.fecha ? a.fecha.localeCompare(b.fecha) : a.inicio.localeCompare(b.inicio); });
       config.bloques_untis = limpias;
+      config._general_ts = Date.now();
       guardarConfig();
       renderFormulario();
       if (planActual) { planActual = generarPlan(config); renderPlan(); }
@@ -1363,6 +1569,7 @@ function borrarUntis() {
   if (confirm("¿Quitar el horario de Untis cargado?")) {
     config.bloques_untis = [];
     config.untis_estado = {};
+    config._general_ts = Date.now();
     guardarConfig();
     renderFormulario();
   }
@@ -1479,34 +1686,102 @@ function actualizarGeneral() {
   config.hora_comida_libre = document.getElementById("hora_comida_libre").value || "14:00";
   config.descanso_min = Math.max(0, parseInt(document.getElementById("descanso_min").value, 10) || 0);
   config.comida_auto = document.getElementById("comida_auto").checked;
+  config._general_ts = Date.now();
   guardarConfig();
 }
-function actualizarHoraDia(idx, val) { config.horas_por_dia[idx] = Math.max(0, parseFloat(val) || 0); guardarConfig(); }
-function anadirBloqueFijo() { config.bloques_fijos.push({ titulo: "Entreno", inicio: "18:00", fin: "19:30", dias: "lv" }); guardarConfig(); renderFormulario(); }
-function actualizarBloqueFijo(idx, c, v) { config.bloques_fijos[idx][c] = v; guardarConfig(); }
-function eliminarBloqueFijo(idx) { config.bloques_fijos.splice(idx, 1); guardarConfig(); renderFormulario(); }
-function anadirExcepcion() { config.excepciones_fecha.push({ fecha: hoyISO(), horas: 0, motivo: "Día libre" }); guardarConfig(); renderFormulario(); }
-function actualizarExcepcion(idx, c, v) { config.excepciones_fecha[idx][c] = v; guardarConfig(); }
-function eliminarExcepcion(idx) { config.excepciones_fecha.splice(idx, 1); guardarConfig(); renderFormulario(); }
+function actualizarHoraDia(idx, val) {
+  config.horas_por_dia[idx] = Math.max(0, parseFloat(val) || 0);
+  config._general_ts = Date.now();
+  guardarConfig();
+}
+function anadirBloqueFijo() {
+  config.bloques_fijos.push({ id: generarId("bf"), _ts: Date.now(), titulo: "Entreno", inicio: "18:00", fin: "19:30", dias: "lv" });
+  guardarConfig(); renderFormulario();
+}
+function actualizarBloqueFijo(idx, c, v) {
+  config.bloques_fijos[idx][c] = v;
+  config.bloques_fijos[idx]._ts = Date.now();
+  guardarConfig();
+}
+function eliminarBloqueFijo(idx) {
+  const bf = config.bloques_fijos[idx];
+  if (bf && bf.id) registrarBorrado(bf.id);
+  config.bloques_fijos.splice(idx, 1);
+  guardarConfig(); renderFormulario();
+}
+function anadirExcepcion() {
+  config.excepciones_fecha.push({ id: generarId("ex"), _ts: Date.now(), fecha: hoyISO(), horas: 0, motivo: "Día libre" });
+  guardarConfig(); renderFormulario();
+}
+function actualizarExcepcion(idx, c, v) {
+  config.excepciones_fecha[idx][c] = v;
+  config.excepciones_fecha[idx]._ts = Date.now();
+  guardarConfig();
+}
+function eliminarExcepcion(idx) {
+  const ex = config.excepciones_fecha[idx];
+  if (ex && ex.id) registrarBorrado(ex.id);
+  config.excepciones_fecha.splice(idx, 1);
+  guardarConfig(); renderFormulario();
+}
 function anadirAsignatura() {
   config.asignaturas.push({
+    id: generarId("asig"), _ts: Date.now(),
     nombre: "Asignatura " + (config.asignaturas.length + 1),
     color: COLORES_DEFECTO[config.asignaturas.length % COLORES_DEFECTO.length],
     fecha_examen: sumarDiasISO(30), num_temas: 5, horas_por_tema: 3, horas_especificas: [], tareas: []
   });
   guardarConfig(); renderFormulario();
 }
-function eliminarAsignatura(idx) { config.asignaturas.splice(idx, 1); guardarConfig(); renderFormulario(); }
-function actualizarAsig(idx, c, v) { config.asignaturas[idx][c] = v; guardarConfig(); if (c === "color") renderFormulario(); }
-function anadirHoraEspecifica(aIdx) { config.asignaturas[aIdx].horas_especificas.push({ tema: 1, horas: 4 }); guardarConfig(); renderFormulario(); }
-function actualizarHoraEspecifica(aIdx, hIdx, c, v) { config.asignaturas[aIdx].horas_especificas[hIdx][c] = v; guardarConfig(); }
-function eliminarHoraEspecifica(aIdx, hIdx) { config.asignaturas[aIdx].horas_especificas.splice(hIdx, 1); guardarConfig(); renderFormulario(); }
-function anadirTarea(aIdx) {
-  config.asignaturas[aIdx].tareas.push({ tipo: "Ejercicios", titulo: "", horas: 2, fecha_limite: config.asignaturas[aIdx].fecha_examen || sumarDiasISO(15), prioridad: "media" });
+function eliminarAsignatura(idx) {
+  const a = config.asignaturas[idx];
+  if (a && a.id) registrarBorrado(a.id);
+  config.asignaturas.splice(idx, 1);
   guardarConfig(); renderFormulario();
 }
-function actualizarTarea(aIdx, tIdx, c, v) { config.asignaturas[aIdx].tareas[tIdx][c] = v; guardarConfig(); }
-function eliminarTarea(aIdx, tIdx) { config.asignaturas[aIdx].tareas.splice(tIdx, 1); guardarConfig(); renderFormulario(); }
+function actualizarAsig(idx, c, v) {
+  config.asignaturas[idx][c] = v;
+  config.asignaturas[idx]._ts = Date.now();
+  guardarConfig();
+  if (c === "color") renderFormulario();
+}
+function anadirHoraEspecifica(aIdx) {
+  config.asignaturas[aIdx].horas_especificas.push({ tema: 1, horas: 4 });
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig(); renderFormulario();
+}
+function actualizarHoraEspecifica(aIdx, hIdx, c, v) {
+  config.asignaturas[aIdx].horas_especificas[hIdx][c] = v;
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig();
+}
+function eliminarHoraEspecifica(aIdx, hIdx) {
+  config.asignaturas[aIdx].horas_especificas.splice(hIdx, 1);
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig(); renderFormulario();
+}
+function anadirTarea(aIdx) {
+  config.asignaturas[aIdx].tareas.push({
+    id: generarId("tarea"), _ts: Date.now(),
+    tipo: "Ejercicios", titulo: "", horas: 2,
+    fecha_limite: config.asignaturas[aIdx].fecha_examen || sumarDiasISO(15), prioridad: "media"
+  });
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig(); renderFormulario();
+}
+function actualizarTarea(aIdx, tIdx, c, v) {
+  config.asignaturas[aIdx].tareas[tIdx][c] = v;
+  config.asignaturas[aIdx].tareas[tIdx]._ts = Date.now();
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig();
+}
+function eliminarTarea(aIdx, tIdx) {
+  const t = config.asignaturas[aIdx].tareas[tIdx];
+  if (t && t.id) registrarBorrado(t.id);
+  config.asignaturas[aIdx].tareas.splice(tIdx, 1);
+  config.asignaturas[aIdx]._ts = Date.now();
+  guardarConfig(); renderFormulario();
+}
 
 // ==========================================
 // PLANIFICACIÓN
@@ -1621,16 +1896,23 @@ function asignarHorasADia(bloquesEstudio, dow, fechaStr, cfg) {
         copia._iniMin = cursor;
         copia._finMin = cursor + restanteMin;
         copia.pasa_hora_fin = (cursor + restanteMin) > finDiaMin;
+        if (completed[copia.item_key] && completed[copia.bloque_id] === undefined && !completedTs[copia.bloque_id]) {
+          completed[copia.bloque_id] = true;
+        }
         bloquesColocados.push(copia);
         cursor += restanteMin + descanso;
         restanteMin = 0;
       } else if (huecoMin >= 30) {
-        bloquesColocados.push(Object.assign({}, b, {
+        const trozo = Object.assign({}, b, {
           bloque_id: b.bloque_id + "_s" + (++subParte),
           horas: Number((huecoMin / 60).toFixed(2)),
           hora_inicio: aHHMM(cursor), hora_fin: aHHMM(cursor + huecoMin),
           _iniMin: cursor, _finMin: cursor + huecoMin, pasa_hora_fin: (cursor + huecoMin) > finDiaMin
-        }));
+        });
+        if (completed[trozo.item_key] && completed[trozo.bloque_id] === undefined && !completedTs[trozo.bloque_id]) {
+          completed[trozo.bloque_id] = true;
+        }
+        bloquesColocados.push(trozo);
         restanteMin -= huecoMin;
         cursor = proxObstaculo.fin + (descanso > 0 ? Math.min(descanso, 10) : 0);
       } else {
@@ -1674,6 +1956,7 @@ function generarPlan(cfg) {
   (cfg.historial_completado || []).forEach(function(diaH) {
     (diaH.bloques || []).forEach(function(b) {
       const k = claveItem(b.asignatura, limpiarTituloParte(b.titulo));
+      b.item_key = k;
       horasHechasPorClave[k] = Number(((horasHechasPorClave[k] || 0) + b.horas).toFixed(2));
     });
   });
@@ -1691,13 +1974,23 @@ function generarPlan(cfg) {
 
     for (let i = 1; i <= (asig.num_temas || 0); i++) {
       const h = mapaEsp[i] !== undefined ? mapaEsp[i] : Number(asig.horas_por_tema);
-      const item = { id: "item_" + (counter++), asignatura: nombreAsig, color: asig.color, tipo: "Tema", titulo: "Tema " + i, horas: h, fecha_limite: asig.fecha_examen || sumarDiasISO(30), prioridad: "media" };
+      const titulo = "Tema " + i;
+      const item = {
+        id: "item_" + (counter++), item_key: claveItem(nombreAsig, titulo),
+        asignatura: nombreAsig, color: asig.color, tipo: "Tema", titulo: titulo,
+        horas: h, fecha_limite: asig.fecha_examen || sumarDiasISO(30), prioridad: "media"
+      };
       items.push(item); itemsAsig.push(item); horasAsig += h;
     }
 
     for (const t of (asig.tareas || [])) {
       const h = Math.max(0.5, Number(t.horas) || 0.5);
-      const item = { id: "item_" + (counter++), asignatura: nombreAsig, color: asig.color, tipo: t.tipo || "Otro", titulo: t.titulo || t.tipo || "Tarea", horas: h, fecha_limite: t.fecha_limite || asig.fecha_examen || sumarDiasISO(30), prioridad: t.prioridad || "media" };
+      const titulo = t.titulo || t.tipo || "Tarea";
+      const item = {
+        id: "item_" + (counter++), item_key: claveItem(nombreAsig, titulo),
+        asignatura: nombreAsig, color: asig.color, tipo: t.tipo || "Otro", titulo: titulo,
+        horas: h, fecha_limite: t.fecha_limite || asig.fecha_examen || sumarDiasISO(30), prioridad: t.prioridad || "media"
+      };
       items.push(item); itemsAsig.push(item); horasAsig += h;
     }
 
@@ -1708,14 +2001,19 @@ function generarPlan(cfg) {
 
     const bloquesAsig = [];
     for (const item of itemsAsig) {
-      let restante = Number(Math.max(0, item.horas - (horasHechasPorClave[claveItem(item.asignatura, item.titulo)] || 0)).toFixed(2));
+      let restante = Number(Math.max(0, item.horas - (horasHechasPorClave[item.item_key] || 0)).toFixed(2));
       if (restante <= 0.01) continue;
       let parte = 1;
       const totalPartes = Math.ceil(restante / maxBloque);
       while (restante > 0.001) {
         const dur = Number(Math.min(restante, maxBloque).toFixed(2));
+        const bloqueId = item.id + "_p" + parte;
+        if (completed[item.item_key] && completed[bloqueId] === undefined && !completedTs[bloqueId]) {
+          completed[bloqueId] = true;
+        }
         bloquesAsig.push({
-          bloque_id: item.id + "_p" + parte, item_id: item.id, asignatura: item.asignatura, color: item.color, tipo: item.tipo,
+          bloque_id: bloqueId, item_id: item.id, item_key: item.item_key,
+          asignatura: item.asignatura, color: item.color, tipo: item.tipo,
           titulo: totalPartes === 1 ? item.titulo : item.titulo + " (Parte " + parte + "/" + totalPartes + ")",
           titulo_base: item.titulo, horas: dur, fecha_limite: item.fecha_limite, prioridad: item.prioridad
         });
@@ -1820,8 +2118,15 @@ function generarPlan(cfg) {
         if (!cola.length) delete colasPorAsig[elegida];
       } else {
         if (espacio >= 0.5) {
-          bloquesDia.push(Object.assign({}, b, { bloque_id: b.bloque_id + "_a", horas: espacio, retraso: diaActual > parseFecha(b.fecha_limite) }));
+          const parcial = Object.assign({}, b, { bloque_id: b.bloque_id + "_a", horas: espacio, retraso: diaActual > parseFecha(b.fecha_limite) });
+          if (completed[parcial.item_key] && completed[parcial.bloque_id] === undefined && !completedTs[parcial.bloque_id]) {
+            completed[parcial.bloque_id] = true;
+          }
+          bloquesDia.push(parcial);
           b.bloque_id += "_b";
+          if (completed[b.item_key] && completed[b.bloque_id] === undefined && !completedTs[b.bloque_id]) {
+            completed[b.bloque_id] = true;
+          }
           b.horas = Number((b.horas - espacio).toFixed(2));
           usadas = disponibles;
           horasHoyPorAsig[elegida] = (horasHoyPorAsig[elegida] || 0) + espacio;
@@ -1862,7 +2167,10 @@ function replanificarAtrasos() {
   planActual.calendario.forEach(function(dia) {
     const hechos = (dia.bloques || []).filter(function(b) { return b.congelado || !!completed[b.bloque_id]; });
     if (hechos.length) {
-      const congelados = hechos.map(function(b) { completed[b.bloque_id] = true; return Object.assign({}, b, { congelado: true }); });
+      const congelados = hechos.map(function(b) {
+        marcarEstadoClave(b.bloque_id, true);
+        return Object.assign({}, b, { congelado: true });
+      });
       historial.push({
         fecha: dia.fecha, dia_semana: dia.dia_semana,
         horas_totales: Number(congelados.reduce(function(a, b) { return a + b.horas; }, 0).toFixed(2)),
@@ -1874,7 +2182,8 @@ function replanificarAtrasos() {
 
   config.historial_completado = historial;
   config.fecha_replanificacion = hoy;
-  try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
+  config._general_ts = Date.now();
+  persistirLocal();
   guardarConfig();
   planActual = generarPlan(config);
   renderPlan();
@@ -1883,6 +2192,7 @@ function replanificarAtrasos() {
 function quitarReplanificacion() {
   config.historial_completado = [];
   config.fecha_replanificacion = null;
+  config._general_ts = Date.now();
   guardarConfig();
   planActual = generarPlan(config);
   renderPlan();
@@ -1940,8 +2250,56 @@ function pomoCambiarFase() {
 }
 
 // ==========================================
-// RENDER DEL PLAN
+// RENDER DEL PLAN Y ENLACE BIDIRECCIONAL
 // ==========================================
+
+function obtenerBloquesDeItem(itemKey) {
+  if (!planActual) return [];
+  const res = [];
+  planActual.calendario.forEach(function(d) {
+    (d.bloques || []).forEach(function(b) {
+      if ((b.item_key || claveItem(b.asignatura, b.titulo_base || limpiarTituloParte(b.titulo))) === itemKey) {
+        res.push(b);
+      }
+    });
+  });
+  return res;
+}
+
+function toggleBloqueDone(bloqueId, itemKey) {
+  const nuevoEstado = !completed[bloqueId];
+  marcarEstadoClave(bloqueId, nuevoEstado);
+
+  if (itemKey) {
+    const hermanos = obtenerBloquesDeItem(itemKey);
+    if (hermanos.length > 0) {
+      const todosHechos = hermanos.every(function(b) { return b.congelado || !!completed[b.bloque_id]; });
+      marcarEstadoClave(itemKey, todosHechos);
+    } else {
+      marcarEstadoClave(itemKey, nuevoEstado);
+    }
+  }
+
+  guardarProgreso();
+  renderPlan();
+}
+
+function toggleItemDone(itemKey) {
+  const bloques = obtenerBloquesDeItem(itemKey);
+  const estaHecho = bloques.length > 0
+    ? bloques.every(function(b) { return b.congelado || !!completed[b.bloque_id]; })
+    : !!completed[itemKey];
+
+  const nuevoEstado = !estaHecho;
+  marcarEstadoClave(itemKey, nuevoEstado);
+
+  bloques.forEach(function(b) {
+    if (!b.congelado) marcarEstadoClave(b.bloque_id, nuevoEstado);
+  });
+
+  guardarProgreso();
+  renderPlan();
+}
 
 function actualizarStatsSidebar() {
   if (!planActual) planActual = generarPlan(config);
@@ -1978,14 +2336,15 @@ function cambiarTab(tab) {
   });
 }
 
-function toggleDone(id) { completed[id] = !completed[id]; guardarProgreso(); renderPlan(); }
-
 function resetProgreso() {
   if (confirm("¿Reiniciar todas las casillas marcadas y el historial replanificado?")) {
+    const ahora = Date.now();
+    Object.keys(completed).forEach(function(k) { completedTs[k] = ahora; });
     completed = {};
-    try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
     config.historial_completado = [];
     config.fecha_replanificacion = null;
+    config._general_ts = ahora;
+    persistirLocal();
     guardarConfig();
     planActual = generarPlan(config);
     renderPlan();
@@ -2058,10 +2417,11 @@ function renderPlan() {
       }
 
       const isDone = f.congelado || !!completed[f.bloque_id];
+      const itemKey = f.item_key || claveItem(f.asignatura, f.titulo_base || limpiarTituloParte(f.titulo));
       return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + f.color + '">' +
         '<div class="task-row">' +
           '<div class="task-left">' +
-            '<input type="checkbox" ' + (isDone ? 'checked' : '') + (f.congelado ? ' disabled' : ' onchange="toggleDone(\'' + f.bloque_id + '\')"') + '>' +
+            '<input type="checkbox" ' + (isDone ? 'checked' : '') + (f.congelado ? ' disabled' : ' onchange="toggleBloqueDone(\'' + escapeAttr(f.bloque_id) + '\', \'' + escapeAttr(itemKey) + '\')"') + '>' +
             (f.hora_inicio ? '<span class="time-pill">' + f.hora_inicio + ' – ' + f.hora_fin + '</span>' : '') +
             '<div class="task-title"><strong>' + escapeHtml(f.asignatura) + '</strong>: ' + escapeHtml(f.titulo) + '</div>' +
           '</div>' +
@@ -2083,11 +2443,28 @@ function renderPlan() {
     if (!items.length) return "";
     return '<div class="card"><div class="row-between" style="padding-bottom:8px;border-bottom:1px solid var(--border);"><h3 style="color:' + asig.color + '">' + escapeHtml(asig.nombre) + '</h3><div class="task-meta"><span>Examen: ' + asig.fecha_examen + '</span><span class="badge">' + asig.horas_totales + ' h totales</span></div></div>' +
       items.map(function(item) {
-        const isDone = !!completed[item.id];
+        const bloques = obtenerBloquesDeItem(item.item_key);
+        const todosCongelados = bloques.length > 0 && bloques.every(function(b) { return !!b.congelado; });
+        const isDone = bloques.length > 0
+          ? bloques.every(function(b) { return b.congelado || !!completed[b.bloque_id]; })
+          : !!completed[item.item_key];
+        const horasHechasItem = bloques.reduce(function(acc, b) {
+          return acc + ((b.congelado || completed[b.bloque_id]) ? b.horas : 0);
+        }, 0);
+        const enCurso = !isDone && horasHechasItem > 0;
+
         return '<div class="task-wrap ' + (isDone ? 'done' : '') + '" style="border-left-color:' + asig.color + '">' +
           '<div class="task-row">' +
-            '<div class="task-left"><input type="checkbox" ' + (isDone ? 'checked' : '') + ' onchange="toggleDone(\'' + item.id + '\')"><div class="task-title">' + escapeHtml(item.titulo) + '</div></div>' +
-            '<div class="task-meta"><span class="badge">' + escapeHtml(item.tipo) + '</span><span>Límite: ' + item.fecha_limite + '</span><strong>' + item.horas + ' h</strong></div>' +
+            '<div class="task-left">' +
+              '<input type="checkbox" ' + (isDone ? 'checked' : '') + (todosCongelados ? ' disabled' : ' onchange="toggleItemDone(\'' + escapeAttr(item.item_key) + '\')"') + '>' +
+              '<div class="task-title">' + escapeHtml(item.titulo) + '</div>' +
+            '</div>' +
+            '<div class="task-meta">' +
+              (enCurso ? '<span class="badge badge-ok">En curso (' + horasHechasItem.toFixed(1) + '/' + item.horas + ' h)</span>' : '') +
+              '<span class="badge">' + escapeHtml(item.tipo) + '</span>' +
+              '<span>Límite: ' + item.fecha_limite + '</span>' +
+              '<strong>' + item.horas + ' h</strong>' +
+            '</div>' +
           '</div>' +
         '</div>';
       }).join("") + '</div>';
@@ -2114,6 +2491,7 @@ function importarJSON(event) {
       if (!Object.keys(config.untis_estado).length && Object.keys(untisEstadoPrevio).length) config.untis_estado = untisEstadoPrevio;
       if (!config.notas_postit.length && notasPrevias.length) config.notas_postit = notasPrevias;
       if (!config.fotos_panel.length && fotosPrevias.length) config.fotos_panel = fotosPrevias;
+      config._general_ts = Date.now();
       guardarConfig();
       renderFormulario();
       renderPostits();
