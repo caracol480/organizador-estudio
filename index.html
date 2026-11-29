@@ -96,8 +96,14 @@
     .inline-item, .fixed-item, .exc-item { grid-template-columns: 1fr 1fr; }
   }
 
-  /* Lateral izquierdo (Pomodoro + Stats) */
-  .left-sidebar { position: sticky; top: 14px; display: flex; flex-direction: column; gap: 12px; }
+  /* Lateral izquierdo (Pomodoro + Stats + Frases + Fotos) */
+  .left-sidebar {
+    position: sticky; top: 14px;
+    max-height: calc(100vh - 28px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+    display: flex; flex-direction: column; gap: 12px;
+  }
   .pomo-card {
     background: var(--card-2); border: 1px solid #f472b6; border-radius: 12px;
     padding: 14px; display: flex; flex-direction: column; gap: 10px;
@@ -109,6 +115,60 @@
   .stat-value { font-size: 1.35rem; font-weight: 700; margin-top: 2px; }
   .progress-bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; margin-top: 8px; }
   .progress-fill { height: 100%; background: var(--success); width: 0%; transition: width 0.25s ease; }
+
+  /* Panel de frases motivadoras */
+  .quote-card {
+    background: linear-gradient(145deg, #ffffff 0%, #fff1f7 100%);
+    border: 1px solid var(--border);
+    border-left: 4px solid #f472b6;
+    border-radius: 12px;
+    padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .quote-text {
+    font-size: 0.85rem; font-style: italic; color: var(--text);
+    line-height: 1.42; transition: opacity 0.2s ease;
+  }
+  .quote-author { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: right; }
+
+  /* Panel de fotos */
+  .photo-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .photo-frame {
+    position: relative; width: 100%; height: 185px; border-radius: 9px;
+    overflow: hidden; background: var(--card-2); border: 1px dashed var(--border);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .photo-frame img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    transition: opacity 0.25s ease;
+  }
+  .photo-empty {
+    text-align: center; padding: 14px; color: var(--muted); font-size: 0.8rem; cursor: pointer;
+  }
+  .photo-nav {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    background: rgba(255, 255, 255, 0.85); color: var(--text);
+    border: 1px solid var(--border); border-radius: 999px;
+    width: 26px; height: 26px; padding: 0; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .photo-nav.prev { left: 6px; }
+  .photo-nav.next { right: 6px; }
+  .photo-del-btn {
+    position: absolute; top: 6px; right: 6px;
+    background: rgba(255, 228, 230, 0.92); color: #be123c;
+    border: 1px solid #fecdd3; border-radius: 999px;
+    width: 24px; height: 24px; padding: 0; font-size: 0.75rem; font-weight: 700;
+  }
+  .photo-dots { display: flex; justify-content: center; gap: 5px; margin-top: 2px; }
+  .photo-dot {
+    width: 7px; height: 7px; border-radius: 999px; background: #f5d0e6;
+    cursor: pointer; border: none; padding: 0;
+  }
+  .photo-dot.active { background: var(--accent); width: 16px; }
 
   .warning-box { background: #ffe4e6; border: 1px solid #fda4af; color: #9f1239; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem; }
   .info-box { background: #fce7f3; border: 1px solid #f9a8d4; color: #9d174d; padding: 11px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 0.86rem; }
@@ -195,8 +255,9 @@
     header .btn-group button { flex: 1 1 auto; padding: 6px 8px; font-size: 0.78rem; }
 
     .app-layout { grid-template-columns: 1fr; gap: 12px; }
-    .left-sidebar { position: static; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .pomo-card { grid-column: 1 / -1; padding: 10px 12px; gap: 8px; }
+    .left-sidebar { position: static; max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .pomo-card, .quote-card, .photo-card { grid-column: 1 / -1; }
+    .pomo-card { padding: 10px 12px; gap: 8px; }
     .pomo-time { font-size: 1.65rem; }
     .stat-card { padding: 9px 10px; }
     .stat-card .subtitle { font-size: 0.72rem; }
@@ -288,6 +349,27 @@
     <div class="stat-card">
       <div class="subtitle">Temas y tareas</div>
       <div class="stat-value" id="stat-items">0</div>
+    </div>
+
+    <!-- PANEL DE FRASES MOTIVADORAS -->
+    <div class="quote-card">
+      <div class="row-between">
+        <span style="font-size:0.76rem; color:var(--muted); font-weight:700;">✨ INSPIRACIÓN</span>
+        <button class="sm" style="padding:2px 7px; font-size:0.74rem;" title="Siguiente frase" onclick="siguienteFrase()">↻</button>
+      </div>
+      <div class="quote-text" id="quote-text"></div>
+      <div class="quote-author" id="quote-author"></div>
+    </div>
+
+    <!-- PANEL DE FOTOS (HASTA 5) -->
+    <div class="photo-card">
+      <div class="row-between">
+        <span style="font-size:0.78rem; color:var(--muted); font-weight:700;">🖼️ MIS FOTOS (<span id="photo-count">0</span>/5)</span>
+        <button class="sm primary" id="photo-add-btn" style="padding:2px 8px; font-size:0.75rem;" onclick="document.getElementById('photo-input').click()">+ Subir</button>
+        <input type="file" id="photo-input" accept="image/*" multiple class="hidden" onchange="subirFotosPanel(event)">
+      </div>
+      <div class="photo-frame" id="photo-frame"></div>
+      <div class="photo-dots" id="photo-dots"></div>
     </div>
   </aside>
 
@@ -443,6 +525,162 @@ let syncTimer = null;
 let ultimaSyncRemota = 0;
 
 // ==========================================
+// FRASES MOTIVADORAS DE ESTUDIO
+// ==========================================
+
+const FRASES_MOTIVACION = [
+  { texto: "No tienes que estudiar todo hoy, solo el bloque que tienes delante.", autor: "Paso a paso" },
+  { texto: "La constancia vence al talento cuando el talento no se esfuerza.", autor: "Hábito diario" },
+  { texto: "Un tema más hoy es una preocupación menos el día del examen.", autor: "Constancia" },
+  { texto: "Empieza incluso sin ganas; la motivación suele llegar a los 10 minutos.", autor: "Regla de los 10 min" },
+  { texto: "Pequeños avances cada día suman resultados enormes al final del mes.", autor: "Progreso compuesto" },
+  { texto: "El secreto de salir adelante es simplemente empezar.", autor: "Mark Twain" },
+  { texto: "Descansar también forma parte del rendimiento; respeta tus pausas.", autor: "Equilibrio" },
+  { texto: "Lo que hoy parece difícil, mañana será tu punto fuerte.", autor: "Aprendizaje" },
+  { texto: "Concéntrate en entender el porqué, no solo en memorizar.", autor: "Base sólida" },
+  { texto: "Cada bloque tachado te acerca un poco más a tu objetivo.", autor: "Enfoque" },
+  { texto: "No busques la sesión perfecta, busca cumplir con la de hoy.", autor: "Disciplina" },
+  { texto: "La confianza en un examen se construye en tardes como esta.", autor: "Preparación" },
+  { texto: "Apaga distracciones durante 50 minutos; tu yo del futuro te lo agradecerá.", autor: "Foco profundo" },
+  { texto: "Donde pones tu atención, pones tus resultados.", autor: "Claridad" },
+  { texto: "Hazlo con calma, hazlo bien y sigue al siguiente bloque.", autor: "Ritmo" }
+];
+
+let indiceFrase = Math.floor(Math.random() * FRASES_MOTIVACION.length);
+
+function renderFrase() {
+  const f = FRASES_MOTIVACION[indiceFrase % FRASES_MOTIVACION.length];
+  const txtEl = document.getElementById("quote-text");
+  const autEl = document.getElementById("quote-author");
+  if (!txtEl) return;
+  txtEl.style.opacity = "0";
+  setTimeout(function() {
+    txtEl.textContent = "“" + f.texto + "”";
+    autEl.textContent = "— " + f.autor;
+    txtEl.style.opacity = "1";
+  }, 150);
+}
+
+function siguienteFrase() {
+  indiceFrase = (indiceFrase + 1) % FRASES_MOTIVACION.length;
+  renderFrase();
+}
+
+setInterval(siguienteFrase, 45000);
+
+// ==========================================
+// MARCO DE FOTOS (HASTA 5 CON COMPRESIÓN)
+// ==========================================
+
+let indiceFoto = 0;
+
+function comprimirImagen(file) {
+  return new Promise(function(resolve, reject) {
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const MAX_LADO = 480;
+        let w = img.width, h = img.height;
+        if (w > h && w > MAX_LADO) { h = Math.round((h * MAX_LADO) / w); w = MAX_LADO; }
+        else if (h >= w && h > MAX_LADO) { w = Math.round((w * MAX_LADO) / h); h = MAX_LADO; }
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+async function subirFotosPanel(event) {
+  const files = Array.from(event.target.files || []);
+  event.target.value = "";
+  if (!files.length) return;
+
+  const actuales = config.fotos_panel || [];
+  const huecos = 5 - actuales.length;
+  if (huecos <= 0) {
+    alert("Ya tienes 5 fotos. Borra alguna si quieres subir otra.");
+    return;
+  }
+
+  const seleccionadas = files.slice(0, huecos);
+  try {
+    const nuevas = await Promise.all(seleccionadas.map(comprimirImagen));
+    config.fotos_panel = actuales.concat(nuevas);
+    indiceFoto = config.fotos_panel.length - 1;
+    guardarConfig();
+    renderFotoPanel();
+  } catch (err) {
+    alert("No se pudo procesar alguna imagen.");
+  }
+}
+
+function cambiarFotoPanel(delta) {
+  const total = (config.fotos_panel || []).length;
+  if (total <= 1) return;
+  indiceFoto = (indiceFoto + delta + total) % total;
+  renderFotoPanel();
+}
+
+function irAFotoPanel(idx) {
+  indiceFoto = idx;
+  renderFotoPanel();
+}
+
+function eliminarFotoActual() {
+  if (!config.fotos_panel || !config.fotos_panel.length) return;
+  config.fotos_panel.splice(indiceFoto, 1);
+  if (indiceFoto >= config.fotos_panel.length) indiceFoto = Math.max(0, config.fotos_panel.length - 1);
+  guardarConfig();
+  renderFotoPanel();
+}
+
+function renderFotoPanel() {
+  const fotos = config.fotos_panel || [];
+  const frame = document.getElementById("photo-frame");
+  const dots = document.getElementById("photo-dots");
+  const countEl = document.getElementById("photo-count");
+  const addBtn = document.getElementById("photo-add-btn");
+  if (!frame) return;
+
+  countEl.textContent = fotos.length;
+  addBtn.style.display = fotos.length >= 5 ? "none" : "inline-block";
+
+  if (!fotos.length) {
+    frame.innerHTML = '<div class="photo-empty" onclick="document.getElementById(\'photo-input\').click()">📸 Sube hasta 5 fotos<br><span style="font-size:0.74rem;">(irían cambiando solas)</span></div>';
+    dots.innerHTML = "";
+    return;
+  }
+
+  if (indiceFoto >= fotos.length) indiceFoto = 0;
+  const navHtml = fotos.length > 1
+    ? '<button class="photo-nav prev" title="Anterior" onclick="cambiarFotoPanel(-1)">‹</button>' +
+      '<button class="photo-nav next" title="Siguiente" onclick="cambiarFotoPanel(1)">›</button>'
+    : "";
+
+  frame.innerHTML =
+    '<img src="' + fotos[indiceFoto] + '" alt="Foto personal">' +
+    '<button class="photo-del-btn" title="Quitar esta foto" onclick="eliminarFotoActual()">✕</button>' +
+    navHtml;
+
+  dots.innerHTML = fotos.length > 1
+    ? fotos.map(function(_, idx) {
+        return '<button class="photo-dot ' + (idx === indiceFoto ? 'active' : '') + '" onclick="irAFotoPanel(' + idx + ')"></button>';
+      }).join("")
+    : "";
+}
+
+setInterval(function() {
+  if ((config.fotos_panel || []).length > 1) cambiarFotoPanel(1);
+}, 15000);
+
+// ==========================================
 // SINCRONIZACIÓN CON FIREBASE
 // ==========================================
 
@@ -495,13 +733,14 @@ async function sincronizarDesdeNube(manual) {
         localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
         renderFormulario();
         renderPostits();
+        renderFotoPanel();
         planActual = generarPlan(config);
         if (tabActual === "cal" || tabActual === "asig") renderPlan();
         else actualizarStatsSidebar();
       }
       setSyncUI("ok", "☁️ Sincronizado");
     } else {
-      if (config.asignaturas.length || config.bloques_untis.length || config.notas_postit.length) {
+      if (config.asignaturas.length || config.bloques_untis.length || config.notas_postit.length || config.fotos_panel.length) {
         await subirANube();
       } else {
         setSyncUI("ok", "☁️ Listo");
@@ -582,6 +821,7 @@ function normalizarConfig(c) {
   if (!Array.isArray(c.asignaturas)) c.asignaturas = [];
   if (!Array.isArray(c.historial_completado)) c.historial_completado = [];
   if (!Array.isArray(c.notas_postit)) c.notas_postit = [];
+  if (!Array.isArray(c.fotos_panel)) c.fotos_panel = [];
   c.notas_postit.forEach(function(n, idx) {
     if (typeof n.x !== "number") n.x = 16 + (idx % 2) * 240;
     if (typeof n.y !== "number") n.y = 16 + Math.floor(idx / 2) * 155;
@@ -610,7 +850,7 @@ function guardarProgreso() {
 }
 
 function resetTodo() {
-  if (confirm("¿Borrar toda la configuración, horario Untis, progreso y post-its (también en la nube)?")) {
+  if (confirm("¿Borrar toda la configuración, horario Untis, progreso, fotos y post-its (también en la nube)?")) {
     localStorage.removeItem(STORAGE_CONFIG);
     localStorage.removeItem(STORAGE_DONE);
     config = normalizarConfig({});
@@ -618,6 +858,7 @@ function resetTodo() {
     guardarConfig();
     renderFormulario();
     renderPostits();
+    renderFotoPanel();
     actualizarStatsSidebar();
     cambiarTab("form");
   }
@@ -1548,14 +1789,16 @@ function importarJSON(event) {
     try {
       const parsed = JSON.parse(e.target.result);
       if (!parsed.asignaturas || !parsed.horas_por_dia) throw new Error("Formato inválido");
-      const untisPrevio = config.bloques_untis || [], untisEstadoPrevio = config.untis_estado || {}, notasPrevias = config.notas_postit || [];
+      const untisPrevio = config.bloques_untis || [], untisEstadoPrevio = config.untis_estado || {}, notasPrevias = config.notas_postit || [], fotosPrevias = config.fotos_panel || [];
       config = normalizarConfig(parsed);
       if (!config.bloques_untis.length && untisPrevio.length) config.bloques_untis = untisPrevio;
       if (!Object.keys(config.untis_estado).length && Object.keys(untisEstadoPrevio).length) config.untis_estado = untisEstadoPrevio;
       if (!config.notas_postit.length && notasPrevias.length) config.notas_postit = notasPrevias;
+      if (!config.fotos_panel.length && fotosPrevias.length) config.fotos_panel = fotosPrevias;
       guardarConfig();
       renderFormulario();
       renderPostits();
+      renderFotoPanel();
       planActual = generarPlan(config);
       actualizarStatsSidebar();
       alert("Configuración cargada y sincronizada.");
@@ -1614,6 +1857,8 @@ function comprobarClave() {
 
 renderFormulario();
 renderPostits();
+renderFrase();
+renderFotoPanel();
 pomoActualizarUI();
 actualizarStatsSidebar();
 if (window.__EMBEDDED_DATA__ && window.__EMBEDDED_DATA__.abrirEnPlan) cambiarTab("cal");
