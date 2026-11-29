@@ -96,7 +96,7 @@
     .inline-item, .fixed-item, .exc-item { grid-template-columns: 1fr 1fr; }
   }
 
-  /* Lateral izquierdo (Pomodoro + Stats + Frases + Fotos) */
+  /* Lateral izquierdo (Pomodoro + Stats + Frases + Carrusel Fotos) */
   .left-sidebar {
     position: sticky; top: 14px;
     max-height: calc(100vh - 28px);
@@ -131,26 +131,32 @@
   }
   .quote-author { font-size: 0.75rem; color: var(--muted); font-weight: 600; text-align: right; }
 
-  /* Panel de fotos */
+  /* Carrusel de fotos sin límite */
   .photo-card {
     background: var(--card); border: 1px solid var(--border); border-radius: 12px;
     padding: 12px; display: flex; flex-direction: column; gap: 8px;
   }
   .photo-frame {
-    position: relative; width: 100%; height: 185px; border-radius: 9px;
+    position: relative; width: 100%; height: 190px; border-radius: 9px;
     overflow: hidden; background: var(--card-2); border: 1px dashed var(--border);
     display: flex; align-items: center; justify-content: center;
   }
-  .photo-frame img {
+  .photo-track {
+    display: flex; width: 100%; height: 100%;
+    transition: transform 0.45s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  .photo-slide {
+    flex: 0 0 100%; width: 100%; height: 100%;
+  }
+  .photo-slide img {
     width: 100%; height: 100%; object-fit: cover; display: block;
-    transition: opacity 0.25s ease;
   }
   .photo-empty {
     text-align: center; padding: 14px; color: var(--muted); font-size: 0.8rem; cursor: pointer;
   }
   .photo-nav {
-    position: absolute; top: 50%; transform: translateY(-50%);
-    background: rgba(255, 255, 255, 0.85); color: var(--text);
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+    background: rgba(255, 255, 255, 0.88); color: var(--text);
     border: 1px solid var(--border); border-radius: 999px;
     width: 26px; height: 26px; padding: 0; font-weight: 700;
     display: flex; align-items: center; justify-content: center;
@@ -158,15 +164,20 @@
   .photo-nav.prev { left: 6px; }
   .photo-nav.next { right: 6px; }
   .photo-del-btn {
-    position: absolute; top: 6px; right: 6px;
+    position: absolute; top: 6px; right: 6px; z-index: 2;
     background: rgba(255, 228, 230, 0.92); color: #be123c;
     border: 1px solid #fecdd3; border-radius: 999px;
     width: 24px; height: 24px; padding: 0; font-size: 0.75rem; font-weight: 700;
   }
-  .photo-dots { display: flex; justify-content: center; gap: 5px; margin-top: 2px; }
+  .photo-counter {
+    position: absolute; bottom: 6px; left: 8px; z-index: 2;
+    background: rgba(74, 37, 69, 0.72); color: #ffffff;
+    font-size: 0.7rem; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+  }
+  .photo-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 2px; }
   .photo-dot {
     width: 7px; height: 7px; border-radius: 999px; background: #f5d0e6;
-    cursor: pointer; border: none; padding: 0;
+    cursor: pointer; border: none; padding: 0; transition: width 0.2s ease, background 0.2s ease;
   }
   .photo-dot.active { background: var(--accent); width: 16px; }
 
@@ -298,7 +309,7 @@
 <header>
   <div>
     <h1>📚 Organizador de Estudio Pro</h1>
-    <div class="subtitle">Sincronizado en la nube entre PC y móvil · Untis, comida/siesta, Pomodoro y notas.</div>
+    <div class="subtitle">Sincronizado automáticamente cada minuto entre PC y móvil · Untis, comida/siesta, Pomodoro y notas.</div>
   </div>
   <div class="btn-group">
     <button id="sync-btn" class="sync-busy" onclick="sincronizarDesdeNube(true)" title="Traer últimos cambios de la nube">☁️ Conectando...</button>
@@ -361,14 +372,14 @@
       <div class="quote-author" id="quote-author"></div>
     </div>
 
-    <!-- PANEL DE FOTOS (HASTA 5) -->
+    <!-- CARRUSEL DE FOTOS SIN LÍMITE (4 SEGUNDOS) -->
     <div class="photo-card">
       <div class="row-between">
-        <span style="font-size:0.78rem; color:var(--muted); font-weight:700;">🖼️ MIS FOTOS (<span id="photo-count">0</span>/5)</span>
-        <button class="sm primary" id="photo-add-btn" style="padding:2px 8px; font-size:0.75rem;" onclick="document.getElementById('photo-input').click()">+ Subir</button>
+        <span style="font-size:0.78rem; color:var(--muted); font-weight:700;">🖼️ MIS FOTOS (<span id="photo-count">0</span>)</span>
+        <button class="sm primary" style="padding:2px 8px; font-size:0.75rem;" onclick="document.getElementById('photo-input').click()">+ Subir</button>
         <input type="file" id="photo-input" accept="image/*" multiple class="hidden" onchange="subirFotosPanel(event)">
       </div>
-      <div class="photo-frame" id="photo-frame"></div>
+      <div class="photo-frame" id="photo-frame" onmouseenter="carruselPausado=true" onmouseleave="carruselPausado=false"></div>
       <div class="photo-dots" id="photo-dots"></div>
     </div>
   </aside>
@@ -528,6 +539,10 @@ let ultimaSyncRemota = 0;
 // FRASES MOTIVADORAS DE ESTUDIO
 // ==========================================
 
+// ==========================================
+// FRASES MOTIVADORAS DE ESTUDIO (50 + SIN REPETICIÓN)
+// ==========================================
+
 const FRASES_MOTIVACION = [
   { texto: "No tienes que estudiar todo hoy, solo el bloque que tienes delante.", autor: "Paso a paso" },
   { texto: "La constancia vence al talento cuando el talento no se esfuerza.", autor: "Hábito diario" },
@@ -543,13 +558,274 @@ const FRASES_MOTIVACION = [
   { texto: "La confianza en un examen se construye en tardes como esta.", autor: "Preparación" },
   { texto: "Apaga distracciones durante 50 minutos; tu yo del futuro te lo agradecerá.", autor: "Foco profundo" },
   { texto: "Donde pones tu atención, pones tus resultados.", autor: "Claridad" },
-  { texto: "Hazlo con calma, hazlo bien y sigue al siguiente bloque.", autor: "Ritmo" }
+  { texto: "Hazlo con calma, hazlo bien y sigue al siguiente bloque.", autor: "Ritmo" },
+  { texto: "El dolor de la disciplina pesa gramos; el del arrepentimiento, toneladas.", autor: "Jim Rohn" },
+  { texto: "No cuentes las horas, haz que las horas cuenten.", autor: "Muhammad Ali" },
+  { texto: "La diferencia entre querer y lograr está en lo que haces cuando no te apetece.", autor: "Constancia" },
+  { texto: "Estudiar no es llenar un cubo, es encender un fuego.", autor: "W. B. Yeats" },
+  { texto: "Si el plan no funciona, cambia el plan, pero nunca cambies la meta.", autor: "Estrategia" },
+  { texto: "Hoy toca sembrar; el día de las notas tocará recoger.", autor: "Paciencia" },
+  { texto: "Un día más de esfuerzo es un día menos de incertidumbre.", autor: "Avance" },
+  { texto: "La excelencia no es un acto, es un hábito.", autor: "Aristóteles" },
+  { texto: "Céntrate en el progreso, no en la perfección.", autor: "Mentalidad" },
+  { texto: "Lo que haces hoy puede mejorar todos tus mañanas.", autor: "Ralph Marston" },
+  { texto: "Cuando sientas que vas a rendirte, recuerda por qué empezaste.", autor: "Propósito" },
+  { texto: "No tienes que ser brillante para empezar, pero tienes que empezar para ser brillante.", autor: "Zig Ziglar" },
+  { texto: "El éxito es la suma de pequeños esfuerzos repetidos día tras día.", autor: "Robert Collier" },
+  { texto: "Domina tus mañanas y dominarás tu semana.", autor: "Organización" },
+  { texto: "Menos excusas, más bloques completados.", autor: "Acción" },
+  { texto: "Cada ejercicio que resuelves hoy es un susto menos en el examen.", autor: "Práctica" },
+  { texto: "La mente es como un músculo: cuanto más la entrenas, más aguanta.", autor: "Resistencia" },
+  { texto: "No dejes que lo que no puedes hacer interfiera con lo que sí puedes hacer.", autor: "John Wooden" },
+  { texto: "La suerte es lo que ocurre cuando la preparación coincide con la oportunidad.", autor: "Séneca" },
+  { texto: "Si fuera fácil, todo el mundo lo haría.", autor: "Reto" },
+  { texto: "A veces la cosa más productiva que puedes hacer es descansar bien.", autor: "Recuperación" },
+  { texto: "Divide lo difícil en partes pequeñas y deja de ser difícil.", autor: "Método" },
+  { texto: "La claridad llega cuando te pones a ello, no mientras lo piensas.", autor: "Inercia" },
+  { texto: "Tu único rival es tu versión de ayer.", autor: "Superación" },
+  { texto: "Un examen no mide tu valor, mide tu preparación; y eso depende de ti.", autor: "Control" },
+  { texto: "Haz hoy lo que otros no quieren, para vivir mañana como otros no pueden.", autor: "Esfuerzo" },
+  { texto: "La concentración es el superpoder de nuestra época.", autor: "Cal Newport" },
+  { texto: "Paso corto, vista larga.", autor: "Resistencia" },
+  { texto: "No te compares con el capítulo 20 de alguien si vas por el capítulo 3.", autor: "Tu ritmo" },
+  { texto: "El orden en tu horario es paz en tu cabeza.", autor: "Planificación" },
+  { texto: "Cada minuto enfocado vale por tres mirando el móvil.", autor: "Calidad" },
+  { texto: "Confía en el proceso: los resultados siempre llegan.", autor: "Persistencia" },
+  { texto: "Aprender algo nuevo cada día es la mejor inversión posible.", autor: "Crecimiento" },
+  { texto: "Respira hondo, mira el temario y ve a por el siguiente punto.", autor: "Calma" },
+  { texto: "Lo que hoy cuesta sudor, mañana será rutina.", autor: "Evolución" },
+  { texto: "El foco no es decir sí a una cosa, es decir no a cien distracciones.", autor: "Steve Jobs" },
+  { texto: "Una hora sin notificaciones rinde más que toda una tarde interrumpida.", autor: "Silencio digital" },
+  { texto: "Si te cuesta arrancar, comprométete a leer solo una página.", autor: "Micro-hábito" },
+  { texto: "Los grandes resultados se construyen en silencio, lejos de las prisas.", autor: "Constancia" },
+  { texto: "No esperes a estar inspirado para abrir los apuntes; ábrelos para inspirarte.", autor: "Acción" },
+  { texto: "Quien domina su atención, domina su tiempo.", autor: "Enfoque" },
+  { texto: "Haz de tu escritorio un lugar donde solo exista la tarea actual.", autor: "Entorno" },
+  { texto: "La calidad de tu estudio importa mucho más que la cantidad de horas sentado.", autor: "Eficiencia" },
+  { texto: "Tachar una tarea terminada es la mejor recompensa mental del día.", autor: "Progreso" },
+  { texto: "Mantén la calma: lo que parece un muro es solo una escalera peldaño a peldaño.", autor: "Perspectiva" },
+  { texto: "La motivación te pone en marcha, pero el hábito es lo que te mantiene.", autor: "Jim Ryun" },
+  { texto: "No negocies contigo mismo cuando suena la alarma del bloque de estudio.", autor: "Compromiso" },
+  { texto: "La autodisciplina es elegir entre lo que quieres ahora y lo que más quieres.", autor: "Abraham Lincoln" },
+  { texto: "Sé tan constante que el éxito no tenga más remedio que encontrarte.", autor: "Perseverancia" },
+  { texto: "Un calendario cumplido al 80% vale mil veces más que uno perfecto sin empezar.", autor: "Realismo" },
+  { texto: "Cumple tu palabra contigo mismo: si dijiste que estudiarías hoy, hazlo.", autor: "Integridad" },
+  { texto: "Los días en los que menos ganas tienes son los que más cuentan.", autor: "Carácter" },
+  { texto: "No subestimes el poder de estudiar todos los días un poco.", autor: "Efecto bola de nieve" },
+  { texto: "La rutina bien diseñada libera tu mente para pensar en lo importante.", autor: "Sistema" },
+  { texto: "Pequeñas victorias diarias crean una mentalidad imparable.", autor: "Confianza" },
+  { texto: "El mejor antídoto contra los nervios del examen es haber hecho los deberes antes.", autor: "Tranquilidad" },
+  { texto: "Estudia hoy para que la noche antes del examen solo tengas que repasar y dormir.", autor: "Previsión" },
+  { texto: "Cada duda que resuelves ahora es un punto asegurado en el examen.", autor: "Detalle" },
+  { texto: "No temas a los temas largos; témeles solo si los dejas para el último día.", autor: "Anticipación" },
+  { texto: "Practicar sin mirar la solución es donde ocurre el verdadero aprendizaje.", autor: "Autoevaluación" },
+  { texto: "Si sabes explicarlo con palabras sencillas, es que lo has entendido de verdad.", autor: "Richard Feynman" },
+  { texto: "Equivocarte haciendo ejercicios hoy evita que te equivoques el día clave.", autor: "Entrenamiento" },
+  { texto: "Respira, ordena tus ideas y ataca el problema por partes.", autor: "Análisis" },
+  { texto: "El examen es solo el trámite final; el verdadero trabajo lo estás haciendo ahora.", autor: "Proceso" },
+  { texto: "Llegar preparado transforma el miedo en seguridad.", autor: "Certeza" },
+  { texto: "Entender los fundamentos te permite resolver cualquier variante del problema.", autor: "Primeros principios" },
+  { texto: "No pases de página hasta tener claro qué está pasando realmente.", autor: "Comprensión" },
+  { texto: "Hacerte preguntas mientras estudias multiplica lo que retienes.", autor: "Estudio activo" },
+  { texto: "Un esquema hecho por ti vale más que cien páginas subrayadas.", autor: "Síntesis" },
+  { texto: "La curiosidad convierte la obligación de estudiar en ganas de descubrir.", autor: "Interés" },
+  { texto: "Conecta cada tema nuevo con algo que ya sabes y nunca lo olvidarás.", autor: "Memoria" },
+  { texto: "Los problemas difíciles son los que más hacen crecer tu capacidad.", autor: "Desafío" },
+  { texto: "Paciencia con los conceptos nuevos: todo parece complejo antes de ser familiar.", autor: "Claridad" },
+  { texto: "Anotar tus dudas en el momento evita que se queden sin resolver.", autor: "Orden" },
+  { texto: "El conocimiento real nace cuando pones a prueba lo que crees saber.", autor: "Práctica" },
+  { texto: "Procrastinar es pedirle tiempo prestado a tu yo de mañana con intereses altos.", autor: "Gestión del tiempo" },
+  { texto: "Dentro de una hora desearás haber empezado ahora mismo.", autor: "Karen Lamb" },
+  { texto: "La acción cura la ansiedad; ponte con ello y verás cómo baja el estrés.", autor: "Movimiento" },
+  { texto: "No necesitas tener todo claro para dar el primer paso.", autor: "Arranque" },
+  { texto: "Deja el móvil en otra habitación y recupera dos horas de tu vida.", autor: "Foco" },
+  { texto: "Cinco minutos de acción valen más que dos horas dando vueltas a qué hacer.", autor: "Decisión" },
+  { texto: "Haz primero la tarea que más pereza te da; el resto del día irá cuesta abajo.", autor: "Prioridad" },
+  { texto: "No esperes el momento ideal; toma este momento y hazlo ideal.", autor: "Presente" },
+  { texto: "El perfeccionismo es muchas veces miedo disfrazado; empieza y ve mejorando.", autor: "Avance" },
+  { texto: "Cierra pestañas innecesarias en el navegador y en tu cabeza.", autor: "Simplicidad" },
+  { texto: "Las asignaturas duras son las que más orgullo dan cuando las apruebas.", autor: "Superación" },
+  { texto: "Un tropiezo en un parcial no define tu curso, define dónde ajustar el tiro.", autor: "Resiliencia" },
+  { texto: "Cuando el tema se ponga cuesta arriba, baja el ritmo pero no te detengas.", autor: "Tenacidad" },
+  { texto: "Nadie nace sabiendo; todo experto fue alguna vez un principiante.", autor: "Helen Hayes" },
+  { texto: "La frustración al estudiar significa que estás saliendo de tu zona cómoda.", autor: "Aprendizaje" },
+  { texto: "Si hoy solo puedes dar el 60%, da ese 60% y sigue sumando.", autor: "Flexibilidad" },
+  { texto: "Los obstáculos en el camino son parte del camino.", autor: "Marco Aurelio" },
+  { texto: "No te rindas por un mal día; replanifica y sigue adelante.", autor: "Adaptación" },
+  { texto: "Cada vez que vuelves a intentarlo estás un paso más cerca de dominarlo.", autor: "Persistencia" },
+  { texto: "La fuerza no viene de ganar siempre, sino de no rendirse cuando cuesta.", autor: "Firmeza" },
+  { texto: "Un bloque de 50 minutos bien aprovechado es oro puro.", autor: "Pomodoro" },
+  { texto: "Protege tus horas de estudio como protegerías una cita importante.", autor: "Respeto" },
+  { texto: "Planificar tu semana el domingo te ahorra horas de indecisión.", autor: "Estrategia" },
+  { texto: "No llenes el día de mil tareas; elige tres importantes y complétalas.", autor: "Enfoque" },
+  { texto: "El tiempo pasa igual si estudias que si no; elige qué quieres tener al final.", autor: "Perspectiva" },
+  { texto: "Usa los descansos para moverte y despejar la vista, no para saturarte más.", autor: "Pausa activa" },
+  { texto: "Terminar a tu hora es más fácil cuando empiezas a tu hora.", autor: "Puntualidad" },
+  { texto: "Cada hora que adelantas hoy es libertad que ganas el fin de semana.", autor: "Recompensa" },
+  { texto: "Menos multitarea, más profundidad en una sola cosa a la vez.", autor: "Atención plena" },
+  { texto: "Tu agenda refleja tus prioridades reales.", autor: "Claridad" },
+  { texto: "Estudia por la libertad de elegir tu futuro, no solo por aprobar.", autor: "Visión" },
+  { texto: "Tu yo de dentro de un año te va a dar las gracias por no rendirte hoy.", autor: "Futuro" },
+  { texto: "Cada examen superado es una puerta más que se abre.", autor: "Oportunidad" },
+  { texto: "Construye hoy las herramientas que te harán destacar mañana.", autor: "Vocación" },
+  { texto: "No estás perdiendo el tiempo encerrado estudiando; estás invirtiendo en ti.", autor: "Inversión" },
+  { texto: "El orgullo de ver todo aprobado compensa cada tarde de esfuerzo.", autor: "Meta" },
+  { texto: "Lo que aprendes con esfuerzo se queda contigo para toda la vida.", autor: "Cimiento" },
+  { texto: "Sigue adelante: lo mejor de tu carrera aún está por llegar.", autor: "Horizonte" },
+  { texto: "Haz que tus acciones de hoy estén a la altura de tus ambiciones.", autor: "Coherencia" },
+  { texto: "Cada bloque de estudio es un ladrillo más en tu proyecto personal.", autor: "Construcción" },
+  { texto: "Dormir bien consolida todo lo que has estudiado durante el día.", autor: "Neurociencia" },
+  { texto: "Bebe agua, estira la espalda y respira profundo antes de seguir.", autor: "Cuidado" },
+  { texto: "Una mente descansada resuelve en diez minutos lo que una agotada tarda una hora.", autor: "Energía" },
+  { texto: "Desconectar sin culpa cuando acaba tu horario es clave para rendir mañana.", autor: "Descanso" },
+  { texto: "Salir a tomar el aire 15 minutos recarga tu concentración.", autor: "Oxígeno" },
+  { texto: "Cuida tu cuerpo: es el motor que sostiene todas tus horas de estudio.", autor: "Salud" },
+  { texto: "El equilibrio entre estudio, deporte y descanso te hace imparable.", autor: "Armonía" },
+  { texto: "No sacrifiques horas de sueño por estudiar; estudia mejor durante el día.", autor: "Rendimiento" },
+  { texto: "Una buena siesta corta reinicia tu capacidad de atención.", autor: "Recuperación" },
+  { texto: "Escucha a tu mente: pausa cuando toca y vuelve con fuerza.", autor: "Ritmo" },
+  { texto: "No es que tengamos poco tiempo, es que perdemos mucho.", autor: "Séneca" },
+  { texto: "El genio es un 1% de inspiración y un 99% de transpiración.", autor: "Thomas Edison" },
+  { texto: "Nunca consideres el estudio como una obligación, sino como una oportunidad.", autor: "Albert Einstein" },
+  { texto: "La educación es el arma más poderosa para cambiar el mundo.", autor: "Nelson Mandela" },
+  { texto: "El principio es la mitad del todo.", autor: "Pitágoras" },
+  { texto: "Cae siete veces, levántate ocho.", autor: "Proverbio japonés" },
+  { texto: "Un viaje de mil millas comienza con un solo paso.", autor: "Lao-Tse" },
+  { texto: "La paciencia es amarga, pero su fruto es dulce.", autor: "Jean-Jacques Rousseau" },
+  { texto: "Quien tiene un porqué para vivir puede soportar casi cualquier cómo.", autor: "Friedrich Nietzsche" },
+  { texto: "Lo que sabemos es una gota de agua; lo que ignoramos es el océano.", autor: "Isaac Newton" },
+  { texto: "La inercia funciona a tu favor en cuanto superas los primeros cinco minutos.", autor: "Física del hábito" },
+  { texto: "No rompas la cadena: intenta sumar al menos un bloque cada día.", autor: "Jerry Seinfeld" },
+  { texto: "La constancia silenciosa siempre acaba adelantando al talento desordenado.", autor: "Regularidad" },
+  { texto: "Avanzar despacio sigue siendo avanzar.", autor: "Progreso" },
+  { texto: "Hoy es un buen día para dejar un tema entero listo.", autor: "Objetivo" },
+  { texto: "Cada página leída cuenta, aunque hoy sientas que vas más lento.", autor: "Paciencia" },
+  { texto: "No busques atajos; el camino recto del estudio diario es el más rápido.", autor: "Verdad" },
+  { texto: "La suma de tus decisiones pequeñas define el final del semestre.", autor: "Acumulación" },
+  { texto: "Mantén el ritmo: ya has avanzado más de lo que crees.", autor: "Perspectiva" },
+  { texto: "Un bloque tras otro, sin prisa pero sin pausa.", autor: "Cadencia" },
+  { texto: "Una mesa despejada ayuda a mantener una mente despejada.", autor: "Orden" },
+  { texto: "Saber exactamente qué toca estudiar ahora elimina la mitad de la pereza.", autor: "Plan" },
+  { texto: "Anota los conceptos clave con tus propias palabras al terminar cada tema.", autor: "Resumen" },
+  { texto: "Divide el temario en objetivos claros y celebra cada uno que completes.", autor: "Estructura" },
+  { texto: "Tener tus apuntes organizados te ahorra tiempo y estrés.", autor: "Claridad" },
+  { texto: "Si algo no encaja, dibújalo, haz un esquema o búscalo desde otro ángulo.", autor: "Visualización" },
+  { texto: "La claridad mental empieza por saber qué es importante hoy.", autor: "Foco" },
+  { texto: "Un buen plan te permite estudiar con calma en lugar de correr al final.", autor: "Previsión" },
+  { texto: "Revisa tus notas rápidas antes de empezar para retomar el hilo al instante.", autor: "Continuidad" },
+  { texto: "Menos caos, más método.", autor: "Sistema" },
+  { texto: "Eres mucho más capaz de lo que piensas cuando te pones en serio.", autor: "Potencial" },
+  { texto: "Ya has superado exámenes difíciles antes y volverás a hacerlo ahora.", autor: "Memoria" },
+  { texto: "Confía en tu capacidad para aprender cualquier cosa si le dedicas tiempo.", autor: "Mentalidad de crecimiento" },
+  { texto: "No te juzgues por lo que aún no sabes, valórate por lo que estás aprendiendo.", autor: "Proceso" },
+  { texto: "Cada vez que entiendes algo complejo, tu mente sube de nivel.", autor: "Evolución" },
+  { texto: "Tú llevas el volante de tu preparación.", autor: "Autonomía" },
+  { texto: "Cree en el trabajo que estás poniendo en silencio.", autor: "Seguridad" },
+  { texto: "La seguridad en uno mismo nace de demostrarse que uno cumple.", autor: "Autoestima" },
+  { texto: "No necesitas saberlo todo hoy, solo avanzar un paso más.", autor: "Calma" },
+  { texto: "Estás construyendo una versión más fuerte y preparada de ti.", autor: "Superación" },
+  { texto: "Cierra los apuntes y escribe todo lo que recuerdes; eso fija la memoria.", autor: "Recuerdo activo" },
+  { texto: "Repasar un tema a los dos días evita que se borre lo aprendido.", autor: "Repetición espaciada" },
+  { texto: "Empieza siempre por entender el concepto general antes de ir a las fórmulas.", autor: "Comprensión" },
+  { texto: "Hacer exámenes de otros años es el mejor entrenamiento posible.", autor: "Práctica real" },
+  { texto: "Si te atascas en un problema, déjalo 10 minutos, respira y vuelve con ojos nuevos.", autor: "Perspectiva" },
+  { texto: "Enseñar en voz alta lo que estudias detecta al instante qué partes flaquean.", autor: "Claridad" },
+  { texto: "No leas en piloto automático; subraya poco y piensa mucho.", autor: "Lectura activa" },
+  { texto: "Ten siempre a mano papel en sucio para deducir y comprobar.", autor: "Razonamiento" },
+  { texto: "Agrupa las dudas parecidas y resuélvelas todas de una vez.", autor: "Eficiencia" },
+  { texto: "Al terminar el bloque, anota en una línea qué harás en el siguiente.", autor: "Arranque rápido" },
+  { texto: "La resistencia mental se entrena quedándote 15 minutos más cuando quieres parar.", autor: "Temple" },
+  { texto: "No importa cuántas veces tengas que releer un párrafo hasta pillarlo.", autor: "Tenacidad" },
+  { texto: "Las cosas que valen la pena requieren tiempo y dedicación.", autor: "Valor" },
+  { texto: "Sé paciente contigo mismo mientras dominas una materia nueva.", autor: "Constancia" },
+  { texto: "Cuando todo parezca mucho, mira solo la tarea que tienes delante.", autor: "Enfoque" },
+  { texto: "El esfuerzo constante siempre acaba rompiendo cualquier bloqueo.", autor: "Empuje" },
+  { texto: "No te detengas hasta sentirte orgulloso de lo que has hecho hoy.", autor: "Entrega" },
+  { texto: "La diferencia está en seguir adelante cuando otros ya cerraron el libro.", autor: "Determinación" },
+  { texto: "Aguanta el tirón: cada día que pasa estás más cerca de la meta.", autor: "Recta final" },
+  { texto: "Tu compromiso de hoy es tu tranquilidad de mañana.", autor: "Firmeza" },
+  { texto: "Aprovecha la claridad de la mañana para los temas más exigentes.", autor: "Energía" },
+  { texto: "Una buena tarde de estudio puede darle la vuelta a toda la semana.", autor: "Remontada" },
+  { texto: "Después de comer y descansar, vuelve con calma a por el siguiente bloque.", autor: "Ritmo" },
+  { texto: "No importa si hoy empezaste más tarde; lo importante es aprovechar lo que queda.", autor: "Presente" },
+  { texto: "Cada sesión completada suma, sea de mañana, de tarde o de noche.", autor: "Suma" },
+  { texto: "Haz que las próximas dos horas sean las más productivas de tu día.", autor: "Reto" },
+  { texto: "Un comienzo tranquilo y ordenado marca el tono de toda la jornada.", autor: "Inicio" },
+  { texto: "Cuando acabes tu último bloque del día, desconecta con la conciencia tranquila.", autor: "Satisfacción" },
+  { texto: "No arrastres el cansancio de ayer; hoy es una página en blanco.", autor: "Renovación" },
+  { texto: "Aprovecha los huecos libres entre clases y ganarás tardes enteras.", autor: "Inteligencia" },
+  { texto: "Un error entendido a tiempo vale más que diez aciertos por casualidad.", autor: "Aprendizaje" },
+  { texto: "No tengas miedo de preguntar o buscar hasta que la duda desaparezca.", autor: "Claridad" },
+  { texto: "Los fallos son pistas exactas de dónde poner tu atención ahora.", autor: "Diagnóstico" },
+  { texto: "Nadie aprende sin equivocarse primero; forma parte del proceso.", autor: "Naturalidad" },
+  { texto: "Cada vez que corriges un fallo, tu base se vuelve más sólida.", autor: "Refuerzo" },
+  { texto: "La duda es el principio de la sabiduría.", autor: "Aristóteles" },
+  { texto: "Si no sale a la primera, prueba otro camino; siempre hay una solución.", autor: "Ingenio" },
+  { texto: "Analiza por qué fallaste en ese ejercicio y nunca volverás a caer ahí.", autor: "Precisión" },
+  { texto: "Aprender es ir cambiando confusión por comprensión paso a paso.", autor: "Proceso" },
+  { texto: "Permítete ir despacio en lo difícil para ir rápido en lo fácil.", autor: "Estrategia" },
+  { texto: "Hazlo simple: abre el tema, pon el temporizador y empieza.", autor: "Acción" },
+  { texto: "Menos darle vueltas y más ponerte manos a la obra.", autor: "Impulso" },
+  { texto: "Una tarea empezada ya tiene la mitad del miedo vencido.", autor: "Valentía" },
+  { texto: "No compliques el plan; cumple lo que toca ahora mismo.", autor: "Sencillez" },
+  { texto: "La mejor herramienta de estudio es sentarte y empezar.", autor: "Práctica" },
+  { texto: "Elimina lo que sobra y quédate con lo esencial del tema.", autor: "Síntesis" },
+  { texto: "Un paso real hoy vale más que cien planes perfectos en tu cabeza.", autor: "Hechos" },
+  { texto: "Concéntrate en hacerlo bien hoy; mañana ya te ocuparás de mañana.", autor: "Presente" },
+  { texto: "La constancia no necesita ruido, solo repetición diaria.", autor: "Hábito" },
+  { texto: "Empieza donde estás, usa lo que tienes y haz lo que puedas.", autor: "Arthur Ashe" },
+  { texto: "Piensa en lo bien que se siente terminar los exámenes sabiendo que lo diste todo.", autor: "Recompensa" },
+  { texto: "Estás entrenando tu mente para resolver problemas reales el día de mañana.", autor: "Ingeniería" },
+  { texto: "Cada asignatura superada te acerca un paso más a tu título.", autor: "Meta" },
+  { texto: "El esfuerzo de estos meses es la base de tu libertad profesional.", autor: "Futuro" },
+  { texto: "No pierdas de vista la meta cuando el día se ponga gris.", autor: "Norte" },
+  { texto: "Los grandes logros son simplemente muchos días normales bien aprovechados.", autor: "Constancia" },
+  { texto: "Estás demostrando que sabes comprometerte con lo que te propones.", autor: "Carácter" },
+  { texto: "Cada hora de estudio es un voto a favor de la persona en la que te quieres convertir.", autor: "James Clear" },
+  { texto: "Lo que hoy parece un sacrificio mañana será tu mayor orgullo.", autor: "Perspectiva" },
+  { texto: "Sigue construyendo: los cimientos profundos sostienen los edificios más altos.", autor: "Base" },
+  { texto: "Ya estás en marcha; aprovecha el impulso y completa este bloque.", autor: "Inercia" },
+  { texto: "Cada minuto que sumas ahora te acerca al aprobado con nota.", autor: "Objetivo" },
+  { texto: "Respira, enfoca la vista y dale caña al siguiente ejercicio.", autor: "Energía" },
+  { texto: "La recta final se gana con cabeza fría y constancia.", autor: "Templanza" },
+  { texto: "No te guardes nada: haz que esta sesión valga la pena.", autor: "Entrega" },
+  { texto: "Un poco más de enfoque y tendrás este bloque listo.", autor: "Cierre" },
+  { texto: "Vas por buen camino; sigue sumando día tras día.", autor: "Confianza" },
+  { texto: "La disciplina de hoy es el éxito de las próximas semanas.", autor: "Resultado" },
+  { texto: "Céntrate en este instante: solo importan tú y el tema que tienes delante.", autor: "Presencia" },
+  { texto: "Todo esfuerzo tiene su recompensa; sigue adelante y ve a por todas.", autor: "Éxito" }
 ];
 
-let indiceFrase = Math.floor(Math.random() * FRASES_MOTIVACION.length);
+const STORAGE_FRASES_COLA = "organizador_estudio_frases_cola_v1";
+let ultimaFraseMostrada = -1;
+
+function obtenerSiguienteIndiceFrase() {
+  let cola = [];
+  try {
+    cola = JSON.parse(localStorage.getItem(STORAGE_FRASES_COLA) || "[]");
+  } catch (e) {}
+
+  if (!Array.isArray(cola) || cola.length === 0) {
+    cola = FRASES_MOTIVACION.map(function(_, i) { return i; });
+    for (let i = cola.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = cola[i]; cola[i] = cola[j]; cola[j] = tmp;
+    }
+    if (cola.length > 1 && cola[0] === ultimaFraseMostrada) {
+      const first = cola.shift();
+      cola.push(first);
+    }
+  }
+
+  const siguiente = cola.shift();
+  ultimaFraseMostrada = siguiente;
+  try { localStorage.setItem(STORAGE_FRASES_COLA, JSON.stringify(cola)); } catch (e) {}
+  return siguiente;
+}
 
 function renderFrase() {
-  const f = FRASES_MOTIVACION[indiceFrase % FRASES_MOTIVACION.length];
+  const idx = obtenerSiguienteIndiceFrase();
+  const f = FRASES_MOTIVACION[idx];
   const txtEl = document.getElementById("quote-text");
   const autEl = document.getElementById("quote-author");
   if (!txtEl) return;
@@ -562,17 +838,17 @@ function renderFrase() {
 }
 
 function siguienteFrase() {
-  indiceFrase = (indiceFrase + 1) % FRASES_MOTIVACION.length;
   renderFrase();
 }
 
-setInterval(siguienteFrase, 45000);
+setInterval(siguienteFrase, 60000); // Cambia cada 2 minutos (120000 ms)
 
 // ==========================================
-// MARCO DE FOTOS (HASTA 5 CON COMPRESIÓN)
+// CARRUSEL DE FOTOS SIN LÍMITE (4 SEGUNDOS)
 // ==========================================
 
 let indiceFoto = 0;
+let carruselPausado = false;
 
 function comprimirImagen(file) {
   return new Promise(function(resolve, reject) {
@@ -580,14 +856,14 @@ function comprimirImagen(file) {
     reader.onload = function(e) {
       const img = new Image();
       img.onload = function() {
-        const MAX_LADO = 480;
+        const MAX_LADO = 420;
         let w = img.width, h = img.height;
         if (w > h && w > MAX_LADO) { h = Math.round((h * MAX_LADO) / w); w = MAX_LADO; }
         else if (h >= w && h > MAX_LADO) { w = Math.round((w * MAX_LADO) / h); h = MAX_LADO; }
         const canvas = document.createElement("canvas");
         canvas.width = w; canvas.height = h;
         canvas.getContext("2d").drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.72));
+        resolve(canvas.toDataURL("image/jpeg", 0.68));
       };
       img.onerror = reject;
       img.src = e.target.result;
@@ -602,35 +878,54 @@ async function subirFotosPanel(event) {
   event.target.value = "";
   if (!files.length) return;
 
-  const actuales = config.fotos_panel || [];
-  const huecos = 5 - actuales.length;
-  if (huecos <= 0) {
-    alert("Ya tienes 5 fotos. Borra alguna si quieres subir otra.");
-    return;
-  }
-
-  const seleccionadas = files.slice(0, huecos);
   try {
-    const nuevas = await Promise.all(seleccionadas.map(comprimirImagen));
-    config.fotos_panel = actuales.concat(nuevas);
+    const nuevas = await Promise.all(files.map(comprimirImagen));
+    const previas = (config.fotos_panel || []).slice();
+    config.fotos_panel = previas.concat(nuevas);
+
+    try {
+      localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+    } catch (quotaErr) {
+      config.fotos_panel = previas;
+      alert("Has alcanzado el límite de almacenamiento del navegador (5 MB). Borra alguna foto antigua antes de subir más.");
+      return;
+    }
+
     indiceFoto = config.fotos_panel.length - 1;
-    guardarConfig();
+    programarSubidaNube();
     renderFotoPanel();
   } catch (err) {
     alert("No se pudo procesar alguna imagen.");
   }
 }
 
+function actualizarPosicionCarrusel() {
+  const fotos = config.fotos_panel || [];
+  if (!fotos.length) return;
+  if (indiceFoto >= fotos.length) indiceFoto = 0;
+
+  const track = document.getElementById("photo-track");
+  if (track) track.style.transform = "translateX(-" + (indiceFoto * 100) + "%)";
+
+  const counter = document.getElementById("photo-counter");
+  if (counter) counter.textContent = (indiceFoto + 1) + " / " + fotos.length;
+
+  const dots = document.querySelectorAll("#photo-dots .photo-dot");
+  dots.forEach(function(d, idx) {
+    d.classList.toggle("active", idx === indiceFoto);
+  });
+}
+
 function cambiarFotoPanel(delta) {
   const total = (config.fotos_panel || []).length;
   if (total <= 1) return;
   indiceFoto = (indiceFoto + delta + total) % total;
-  renderFotoPanel();
+  actualizarPosicionCarrusel();
 }
 
 function irAFotoPanel(idx) {
   indiceFoto = idx;
-  renderFotoPanel();
+  actualizarPosicionCarrusel();
 }
 
 function eliminarFotoActual() {
@@ -646,26 +941,30 @@ function renderFotoPanel() {
   const frame = document.getElementById("photo-frame");
   const dots = document.getElementById("photo-dots");
   const countEl = document.getElementById("photo-count");
-  const addBtn = document.getElementById("photo-add-btn");
   if (!frame) return;
 
   countEl.textContent = fotos.length;
-  addBtn.style.display = fotos.length >= 5 ? "none" : "inline-block";
 
   if (!fotos.length) {
-    frame.innerHTML = '<div class="photo-empty" onclick="document.getElementById(\'photo-input\').click()">📸 Sube hasta 5 fotos<br><span style="font-size:0.74rem;">(irían cambiando solas)</span></div>';
+    frame.innerHTML = '<div class="photo-empty" onclick="document.getElementById(\'photo-input\').click()">📸 Sube tus fotos<br><span style="font-size:0.74rem;">(carrusel automático cada 4 s)</span></div>';
     dots.innerHTML = "";
     return;
   }
 
   if (indiceFoto >= fotos.length) indiceFoto = 0;
+
+  const slidesHtml = fotos.map(function(src) {
+    return '<div class="photo-slide"><img src="' + src + '" alt="Foto personal"></div>';
+  }).join("");
+
   const navHtml = fotos.length > 1
     ? '<button class="photo-nav prev" title="Anterior" onclick="cambiarFotoPanel(-1)">‹</button>' +
-      '<button class="photo-nav next" title="Siguiente" onclick="cambiarFotoPanel(1)">›</button>'
+      '<button class="photo-nav next" title="Siguiente" onclick="cambiarFotoPanel(1)">›</button>' +
+      '<span class="photo-counter" id="photo-counter">' + (indiceFoto + 1) + ' / ' + fotos.length + '</span>'
     : "";
 
   frame.innerHTML =
-    '<img src="' + fotos[indiceFoto] + '" alt="Foto personal">' +
+    '<div class="photo-track" id="photo-track" style="transform:translateX(-' + (indiceFoto * 100) + '%)">' + slidesHtml + '</div>' +
     '<button class="photo-del-btn" title="Quitar esta foto" onclick="eliminarFotoActual()">✕</button>' +
     navHtml;
 
@@ -677,11 +976,13 @@ function renderFotoPanel() {
 }
 
 setInterval(function() {
-  if ((config.fotos_panel || []).length > 1) cambiarFotoPanel(1);
-}, 15000);
+  if (!carruselPausado && (config.fotos_panel || []).length > 1) {
+    cambiarFotoPanel(1);
+  }
+}, 4000);
 
 // ==========================================
-// SINCRONIZACIÓN CON FIREBASE
+// SINCRONIZACIÓN CON FIREBASE (CADA 1 MINUTO)
 // ==========================================
 
 function setSyncUI(estado, texto) {
@@ -700,6 +1001,7 @@ function programarSubidaNube() {
 }
 
 async function subirANube() {
+  syncTimer = null;
   if (!FIREBASE_URL) return;
   try {
     const payload = { updatedAt: Date.now(), config: config, completed: completed };
@@ -718,7 +1020,7 @@ async function subirANube() {
 
 async function sincronizarDesdeNube(manual) {
   if (!FIREBASE_URL) return;
-  setSyncUI("busy", "☁️ Sincronizando...");
+  if (manual) setSyncUI("busy", "☁️ Sincronizando...");
   try {
     const res = await fetch(FIREBASE_URL + "?t=" + Date.now());
     if (!res.ok) throw new Error("HTTP " + res.status);
@@ -729,8 +1031,10 @@ async function sincronizarDesdeNube(manual) {
         config = normalizarConfig(data.config);
         completed = data.completed || {};
         ultimaSyncRemota = data.updatedAt || Date.now();
-        localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
-        localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+        try {
+          localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+          localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+        } catch (e) {}
         renderFormulario();
         renderPostits();
         renderFotoPanel();
@@ -738,6 +1042,9 @@ async function sincronizarDesdeNube(manual) {
         if (tabActual === "cal" || tabActual === "asig") renderPlan();
         else actualizarStatsSidebar();
       }
+      const hora = new Date().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+      const btn = document.getElementById("sync-btn");
+      if (btn) btn.title = "Última comprobación: " + hora + " (se actualiza cada minuto)";
       setSyncUI("ok", "☁️ Sincronizado");
     } else {
       if (config.asignaturas.length || config.bloques_untis.length || config.notas_postit.length || config.fotos_panel.length) {
@@ -750,6 +1057,14 @@ async function sincronizarDesdeNube(manual) {
     setSyncUI("err", "⚠️ Revisa reglas Firebase");
   }
 }
+
+// Comprobación automática cada 60 segundos sin interrumpir si estás escribiendo
+setInterval(function() {
+  if (!FIREBASE_URL || syncTimer || document.visibilityState !== "visible") return;
+  const tag = document.activeElement && document.activeElement.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  sincronizarDesdeNube(false);
+}, 60000);
 
 document.addEventListener("visibilitychange", function() {
   if (document.visibilityState === "visible" && !syncTimer && FIREBASE_URL) {
@@ -841,11 +1156,15 @@ function cargarConfigInicial() {
 }
 
 function guardarConfig() {
-  localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+  try {
+    localStorage.setItem(STORAGE_CONFIG, JSON.stringify(config));
+  } catch (e) {
+    alert("Aviso: espacio local del navegador lleno. Se intentará guardar solo en la nube.");
+  }
   programarSubidaNube();
 }
 function guardarProgreso() {
-  localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+  try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
   programarSubidaNube();
 }
 
@@ -1555,7 +1874,7 @@ function replanificarAtrasos() {
 
   config.historial_completado = historial;
   config.fecha_replanificacion = hoy;
-  localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+  try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
   guardarConfig();
   planActual = generarPlan(config);
   renderPlan();
@@ -1664,7 +1983,7 @@ function toggleDone(id) { completed[id] = !completed[id]; guardarProgreso(); ren
 function resetProgreso() {
   if (confirm("¿Reiniciar todas las casillas marcadas y el historial replanificado?")) {
     completed = {};
-    localStorage.setItem(STORAGE_DONE, JSON.stringify(completed));
+    try { localStorage.setItem(STORAGE_DONE, JSON.stringify(completed)); } catch (e) {}
     config.historial_completado = [];
     config.fecha_replanificacion = null;
     guardarConfig();
