@@ -869,7 +869,7 @@ async function subirFotosPanel(event) {
   try {
     const nuevas = await Promise.all(files.map(function(f, i) {
       return comprimirImagen(f).then(function(src) {
-        return { id: "foto_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 6), src: src };
+        return { id: "foto_" + Date.now() + "_" + i + "_" + Math.random().toString(36).slice(2, 6), _ts: Date.now(), src: src };
       });
     }));
     const previas = (config.fotos_panel || []).slice();
@@ -1007,7 +1007,7 @@ function fusionarListasPorId(localArr, cloudArr, deletedMap) {
   (localArr || []).forEach(function(item) {
     if (item && item.id && !deletedMap[item.id]) {
       const previo = mapa.get(item.id);
-      if (!previo || (item._ts || 0) >= (previo._ts || 0)) {
+      if (!previo || (item._ts || 0) > (previo._ts || 0)) {
         mapa.set(item.id, item);
       }
     }
@@ -1030,7 +1030,8 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
   todasClavesDone.forEach(function(k) {
     const tsCloud = (cloudDoneTs && cloudDoneTs[k]) || (cloudDone && cloudDone[k] ? 1 : 0);
     const tsLocal = (localDoneTs && localDoneTs[k]) || (localDone && localDone[k] ? 1 : 0);
-    if (tsLocal >= tsCloud) {
+    // En caso de empate, gana la nube para mantener PC y móvil idénticos
+    if (tsLocal > tsCloud) {
       if (localDone && localDone[k]) mergedDone[k] = true;
       if (tsLocal > 0) mergedDoneTs[k] = tsLocal;
     } else {
@@ -1049,7 +1050,7 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
       if (!prev) {
         mapaAsig.set(a.id, a);
       } else {
-        const base = (a._ts || 0) >= (prev._ts || 0) ? Object.assign({}, a) : Object.assign({}, prev);
+        const base = (a._ts || 0) > (prev._ts || 0) ? Object.assign({}, a) : Object.assign({}, prev);
         base.tareas = fusionarListasPorId(a.tareas, prev.tareas, delMap);
         mapaAsig.set(a.id, base);
       }
@@ -1062,7 +1063,7 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
     keys.forEach(function(k) {
       const tc = (cTs && cTs[k]) || 0;
       const tl = (lTs && lTs[k]) || 0;
-      if (tl >= tc) {
+      if (tl > tc) {
         if (lObj && lObj[k] !== undefined) out[k] = lObj[k];
         if (tl > 0) outTs[k] = tl;
       } else {
@@ -1076,7 +1077,11 @@ function fusionarEstados(localCfg, cloudCfg, localDone, localDoneTs, cloudDone, 
   const untisMerged = fusionarMapaTs(localCfg.untis_estado, localCfg.untis_estado_ts, cloudCfg.untis_estado, cloudCfg.untis_estado_ts);
   const comidaMerged = fusionarMapaTs(localCfg.comida_por_fecha, localCfg.comida_ts, cloudCfg.comida_por_fecha, cloudCfg.comida_ts);
 
-  const baseCfg = (localCfg._general_ts || 0) >= (cloudCfg._general_ts || 0) ? Object.assign({}, localCfg) : Object.assign({}, cloudCfg);
+  // En caso de empate de _general_ts, gana la nube
+  const baseCfg = (localCfg._general_ts || 0) > (cloudCfg._general_ts || 0)
+    ? Object.assign({}, localCfg)
+    : Object.assign({}, cloudCfg);
+
   baseCfg.deleted_ids = delMap;
   baseCfg.asignaturas = Array.from(mapaAsig.values());
   baseCfg.notas_postit = fusionarListasPorId(localCfg.notas_postit, cloudCfg.notas_postit, delMap);
@@ -1193,17 +1198,24 @@ async function sincronizarDesdeNube(manual) {
 
     if (data && data.config) {
       if (manual || !ultimaSyncRemota || (data.updatedAt && data.updatedAt > ultimaSyncRemota)) {
-        const fusionado = fusionarEstados(
-          config,
-          normalizarConfig(data.config),
-          completed,
-          completedTs,
-          data.completed || {},
-          data.completed_ts || {}
-        );
-        config = fusionado.config;
-        completed = fusionado.completed;
-        completedTs = fusionado.completed_ts;
+        // Si es carga inicial o actualización manual sin cambios locales pendientes, adopta la nube exacta
+        if (!ultimoCambioLocal && (!ultimaSyncRemota || manual)) {
+          config = normalizarConfig(data.config);
+          completed = data.completed || {};
+          completedTs = data.completed_ts || {};
+        } else {
+          const fusionado = fusionarEstados(
+            config,
+            normalizarConfig(data.config),
+            completed,
+            completedTs,
+            data.completed || {},
+            data.completed_ts || {}
+          );
+          config = fusionado.config;
+          completed = fusionado.completed;
+          completedTs = fusionado.completed_ts;
+        }
         ultimaSyncRemota = data.updatedAt || Date.now();
         persistirLocal();
         refrescarVistasTrasSync();
@@ -1245,6 +1257,10 @@ document.addEventListener("visibilitychange", function() {
 function hoyISO() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split("T")[0];
+}
+function ahoraHHMM() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 }
 function sumarDiasISO(dias) {
   const d = new Date();
@@ -1365,6 +1381,7 @@ function resetTodo() {
     localStorage.removeItem(STORAGE_DONE);
     localStorage.removeItem(STORAGE_DONE_TS);
     config = normalizarConfig({});
+    config._general_ts = Date.now();
     completed = {};
     completedTs = {};
     guardarConfig();
@@ -1777,7 +1794,7 @@ function eliminarTarea(aIdx, tIdx) {
 }
 
 // ==========================================
-// PLANIFICACIÓN
+// PLANIFICACIÓN CON REPLANIFICACIÓN POR HORA
 // ==========================================
 
 function obtenerMapaExcepciones(cfg) {
@@ -1863,9 +1880,39 @@ function obtenerBloquesFijosYUntis(dow, fechaStr, cfg) {
   return { obstaculos: obstaculos, clasesSaltadas: clasesSaltadas };
 }
 
-function asignarHorasADia(bloquesEstudio, dow, fechaStr, cfg) {
+// Calcula cuántas horas reales caben desde horaInicioMin hasta hora_fin_dia sin pisar clases ni comida
+function calcularHorasLibresDesdeHora(dow, fechaStr, cfg, horaInicioMin) {
+  const { obstaculos } = obtenerBloquesFijosYUntis(dow, fechaStr, cfg);
+  const finDiaMin = aMinutos(cfg.hora_fin_dia || "22:00");
+  if (horaInicioMin >= finDiaMin) return 0;
+
+  let cursor = horaInicioMin;
+  let libresMin = 0;
+
+  for (let i = 0; i < obstaculos.length; i++) {
+    const o = obstaculos[i];
+    if (o.fin <= cursor) continue;
+    if (o.ini >= finDiaMin) break;
+    if (o.ini > cursor) {
+      const hueco = Math.min(o.ini, finDiaMin) - cursor;
+      if (hueco >= 30) libresMin += hueco;
+    }
+    cursor = Math.max(cursor, o.fin);
+  }
+  if (cursor < finDiaMin) {
+    const huecoFinal = finDiaMin - cursor;
+    if (huecoFinal >= 30) libresMin += huecoFinal;
+  }
+
+  return Math.floor((libresMin / 60) * 2) / 2; // Redondeo hacia abajo en tramos de 0.5h
+}
+
+function asignarHorasADia(bloquesEstudio, dow, fechaStr, cfg, horaInicioMinForzada, congeladosHoy) {
   const { obstaculos, clasesSaltadas } = obtenerBloquesFijosYUntis(dow, fechaStr, cfg);
-  let cursor = aMinutos(cfg.hora_inicio_dia || "08:30");
+  const inicioBase = aMinutos(cfg.hora_inicio_dia || "08:30");
+  let cursor = horaInicioMinForzada !== null && horaInicioMinForzada !== undefined
+    ? Math.max(inicioBase, horaInicioMinForzada)
+    : inicioBase;
   const finDiaMin = aMinutos(cfg.hora_fin_dia || "22:00");
   const descanso = Math.max(0, Number(cfg.descanso_min) || 0);
   const bloquesColocados = [];
@@ -1914,20 +1961,21 @@ function asignarHorasADia(bloquesEstudio, dow, fechaStr, cfg) {
     }
   });
 
+  const todosBloques = (congeladosHoy || []).concat(bloquesColocados);
   bloquesEstudio.length = 0;
-  bloquesColocados.forEach(function(bc) { bloquesEstudio.push(bc); });
+  todosBloques.forEach(function(bc) { bloquesEstudio.push(bc); });
 
   clasesSaltadas.forEach(function(cs) {
     if (cs.estado === "sustituida") {
-      const solapados = bloquesColocados
-        .filter(function(b) { return b._iniMin < cs.fin && b._finMin > cs.ini; })
+      const solapados = todosBloques
+        .filter(function(b) { return (b._iniMin || 0) < cs.fin && (b._finMin || 0) > cs.ini; })
         .map(function(b) { return b.asignatura + " (" + b.titulo + ")"; });
       cs.sustituidaPor = solapados.length ? solapados.join(", ") : "Hueco libre";
     }
   });
 
   const timeline = [];
-  bloquesColocados.forEach(function(b) { timeline.push({ tipo: "estudio", sortMin: b._iniMin, data: b }); });
+  todosBloques.forEach(function(b) { timeline.push({ tipo: "estudio", sortMin: b._iniMin || 0, data: b }); });
   obstaculos.forEach(function(f) { timeline.push({ tipo: f.tipoFijo, sortMin: f.ini, data: f }); });
   clasesSaltadas.forEach(function(cs) { timeline.push({ tipo: "untis_saltada", sortMin: cs.ini, data: cs }); });
   timeline.sort(function(a, b) {
@@ -1941,12 +1989,17 @@ function generarPlan(cfg) {
   if (cfg.horas_por_dia.reduce(function(a, b) { return a + b; }, 0) <= 0) return null;
 
   const mapaExc = obtenerMapaExcepciones(cfg);
-  const fechaInicio = parseFecha(cfg.fecha_replanificacion || cfg.fecha_inicio);
+  const fechaReplan = cfg.fecha_replanificacion || null;
+  const horaReplanMin = (fechaReplan && cfg.hora_replanificacion) ? aMinutos(cfg.hora_replanificacion) : null;
+  const fechaInicio = parseFecha(fechaReplan || cfg.fecha_inicio);
   const maxBloque = Math.max(0.5, Number(cfg.max_horas_bloque) || 2);
   const modo = cfg.modo_reparto || "intercalado";
 
   const horasHechasPorClave = {};
   const frozenIds = new Set();
+  const historialPrevio = [];
+  let congeladosDiaReplan = [];
+
   (cfg.historial_completado || []).forEach(function(diaH) {
     (diaH.bloques || []).forEach(function(b) {
       const k = claveItem(b.asignatura, limpiarTituloParte(b.titulo));
@@ -1954,6 +2007,11 @@ function generarPlan(cfg) {
       if (b.bloque_id) frozenIds.add(b.bloque_id);
       horasHechasPorClave[k] = Number(((horasHechasPorClave[k] || 0) + b.horas).toFixed(2));
     });
+    if (fechaReplan && diaH.fecha === fechaReplan) {
+      congeladosDiaReplan = congeladosDiaReplan.concat(diaH.bloques || []);
+    } else {
+      historialPrevio.push(diaH);
+    }
   });
 
   const items = [], asignaturasResumen = [], colasPorAsig = {};
@@ -2047,7 +2105,7 @@ function generarPlan(cfg) {
     return { fechas: fechas, margenes: margenes };
   }
 
-  const calendario = [].concat(cfg.historial_completado || []);
+  const calendario = [].concat(historialPrevio);
   const avisosRetraso = [];
   let diaActual = new Date(fechaInicio), guard = 0;
 
@@ -2055,10 +2113,30 @@ function generarPlan(cfg) {
     guard++;
     const dow = (diaActual.getDay() + 6) % 7;
     const fechaStr = formatFecha(diaActual);
-    const disponibles = horasDeEseDia(diaActual, cfg, mapaExc);
+    const esDiaReplan = fechaReplan && fechaStr === fechaReplan;
+    const congeladosHoy = esDiaReplan ? congeladosDiaReplan : [];
+    const horasCongeladasHoy = congeladosHoy.reduce(function(a, b) { return a + b.horas; }, 0);
+
+    let disponibles = horasDeEseDia(diaActual, cfg, mapaExc);
+
+    if (esDiaReplan) {
+      disponibles = Math.max(0, Number((disponibles - horasCongeladasHoy).toFixed(2)));
+      if (horaReplanMin !== null) {
+        const libresDesdeAhora = calcularHorasLibresDesdeHora(dow, fechaStr, cfg, horaReplanMin);
+        disponibles = Math.min(disponibles, libresDesdeAhora);
+      }
+    }
 
     if (disponibles <= 0) {
-      if (mapaExc[fechaStr] && mapaExc[fechaStr].motivo) {
+      if (congeladosHoy.length > 0) {
+        const bloquesSoloHoy = [];
+        const tl = asignarHorasADia(bloquesSoloHoy, dow, fechaStr, cfg, horaReplanMin, congeladosHoy);
+        calendario.push({
+          fecha: fechaStr, dia_semana: DIAS_SEMANA[dow],
+          horas_totales: Number(horasCongeladasHoy.toFixed(2)),
+          congelado: true, bloques: bloquesSoloHoy, timeline: tl
+        });
+      } else if (mapaExc[fechaStr] && mapaExc[fechaStr].motivo) {
         calendario.push({ fecha: fechaStr, dia_semana: DIAS_SEMANA[dow], horas_totales: 0, motivo_libre: mapaExc[fechaStr].motivo, bloques: [], timeline: [] });
       }
       diaActual.setDate(diaActual.getDate() + 1);
@@ -2082,7 +2160,7 @@ function generarPlan(cfg) {
         });
         elegida = nombresActivos[0];
       } else {
-        const estadoMargen = calcularMargenes(diaActual, usadas);
+        const estadoMargen = calcularMargenes(diaActual, usadas + horasCongeladasHoy);
         const info = nombresActivos.map(function(nombre) {
           const b0 = colasPorAsig[nombre][0];
           const durReal = Math.min(b0.horas, espacio);
@@ -2137,10 +2215,12 @@ function generarPlan(cfg) {
       }
     }
 
-    if (bloquesDia.length) {
+    if (bloquesDia.length || congeladosHoy.length) {
+      const timeline = asignarHorasADia(bloquesDia, dow, fechaStr, cfg, esDiaReplan ? horaReplanMin : null, congeladosHoy);
       calendario.push({
-        fecha: fechaStr, dia_semana: DIAS_SEMANA[dow], horas_totales: Number(usadas.toFixed(2)),
-        bloques: bloquesDia, timeline: asignarHorasADia(bloquesDia, dow, fechaStr, cfg)
+        fecha: fechaStr, dia_semana: DIAS_SEMANA[dow],
+        horas_totales: Number((usadas + horasCongeladasHoy).toFixed(2)),
+        bloques: bloquesDia, timeline: timeline
       });
     }
     diaActual.setDate(diaActual.getDate() + 1);
@@ -2163,7 +2243,8 @@ function generarPlan(cfg) {
 function replanificarAtrasos() {
   if (!planActual) return;
   const hoy = hoyISO();
-  if (!confirm("Se conservará todo lo completado y se recolocarán los bloques pendientes desde hoy (" + hoy + "). ¿Continuar?")) return;
+  const horaAhora = ahoraHHMM();
+  if (!confirm("Se conservará todo lo completado y se recolocarán los bloques pendientes a partir de ahora (" + hoy + " a las " + horaAhora + "). ¿Continuar?")) return;
 
   const historial = [];
   planActual.calendario.forEach(function(dia) {
@@ -2184,6 +2265,7 @@ function replanificarAtrasos() {
 
   config.historial_completado = historial;
   config.fecha_replanificacion = hoy;
+  config.hora_replanificacion = horaAhora;
   config._general_ts = Date.now();
   persistirLocal();
   guardarConfig();
@@ -2194,6 +2276,7 @@ function replanificarAtrasos() {
 function quitarReplanificacion() {
   config.historial_completado = [];
   config.fecha_replanificacion = null;
+  config.hora_replanificacion = null;
   config._general_ts = Date.now();
   guardarConfig();
   planActual = generarPlan(config);
@@ -2394,6 +2477,7 @@ function resetProgreso() {
     completed = {};
     config.historial_completado = [];
     config.fecha_replanificacion = null;
+    config.hora_replanificacion = null;
     config._general_ts = ahora;
     persistirLocal();
     guardarConfig();
@@ -2425,7 +2509,7 @@ function renderPlan() {
   document.getElementById("filters-asig").innerHTML = filtrosHTML;
 
   document.getElementById("replan-banner").innerHTML = config.fecha_replanificacion
-    ? '<div class="info-box row-between"><span>🔄 Plan replanificado desde el <strong>' + config.fecha_replanificacion + '</strong>.</span><button class="sm" onclick="quitarReplanificacion()">Volver al original</button></div>'
+    ? '<div class="info-box row-between"><span>🔄 Plan replanificado desde el <strong>' + config.fecha_replanificacion + (config.hora_replanificacion ? ' a las ' + config.hora_replanificacion : '') + '</strong>.</span><button class="sm" onclick="quitarReplanificacion()">Volver al original</button></div>'
     : "";
 
   document.getElementById("warnings-container").innerHTML = planActual.avisos_retraso.length
@@ -2576,9 +2660,6 @@ function descargarArchivo(nombre, contenido, tipo) {
 function escapeHtml(str) { return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 function escapeAttr(str) { return escapeHtml(str).replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
-// ==========================================
-// BLOQUEO REAL CONTRA FIREBASE (SIN CLAVE EN GITHUB)
-// ==========================================
 
 async function probarYDesbloquear(clave) {
   const err = document.getElementById("lock-error");
